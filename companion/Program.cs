@@ -513,18 +513,75 @@ sealed class SolidCraftCli(string? configured)
 {
     string[]? _cmd;
 
+    // Which solidcraft-cli to run, found once and reported, so a failure says what was tried.
+    //   --solidcraft-cli, when given;
+    //   Windows: the installer's places (Program Files, or %LOCALAPPDATA%\Programs for an install
+    //            for one user), then PATH;
+    //   Linux:   solidcraft-cli on PATH (a tarball, AppImage wrapper or package), then the Flatpak
+    //            with the branch actually installed. A bare `flatpak run` takes whatever branch the
+    //            app's "current" points to, and a user had it pointing to an uninstalled "master"
+    //            ("app/io.tangencylabs.solidcraft/x86_64/master is not installed").
     string[]? Command()
     {
         if (_cmd is not null) return _cmd;
-        if (configured is not null) return _cmd = [configured];
+        _cmd = Find();
+        Console.WriteLine($"  using SolidCraft: {string.Join(' ', _cmd)}");
+        return _cmd;
+    }
+
+    string[] Find()
+    {
+        if (configured is not null) return [configured];
         if (OperatingSystem.IsWindows())
         {
-            var pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "SolidCraft", "solidcraft-cli.exe");
-            if (File.Exists(pf)) return _cmd = [pf];
-            return _cmd = ["solidcraft-cli.exe"];
+            foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                                         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs") })
+            {
+                var exe = Path.Combine(root, "SolidCraft", "solidcraft-cli.exe");
+                if (File.Exists(exe)) return [exe];
+            }
+            return [OnPath("solidcraft-cli.exe") ?? "solidcraft-cli.exe"];
         }
-        // The Flatpak first: that is how SolidCraft is installed on most Linux desktops.
-        return _cmd = ["flatpak", "run", "--command=solidcraft-cli", "io.tangencylabs.solidcraft"];
+        if (OnPath("solidcraft-cli") is { } onPath) return [onPath];
+        const string app = "io.tangencylabs.solidcraft";
+        var branch = FlatpakBranch(app);
+        return branch is null
+            ? ["flatpak", "run", "--command=solidcraft-cli", app]
+            : ["flatpak", "run", $"--branch={branch}", "--command=solidcraft-cli", app];
+    }
+
+    static string? OnPath(string name)
+    {
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(dir, name);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    // The installed branch of the Flatpak ("stable" preferred), or null when it cannot be told.
+    static string? FlatpakBranch(string app)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("flatpak") { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var a in new[] { "list", "--app", "--columns=application,branch" }) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            var branches = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => line.Split('\t', StringSplitOptions.TrimEntries))
+                .Where(cols => cols.Length >= 2 && cols[0] == app)
+                .Select(cols => cols[1])
+                .ToList();
+            return branches.Contains("stable") ? "stable" : branches.FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     async Task<(int code, string stdout)> Run(params string[] args)

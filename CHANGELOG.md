@@ -6,6 +6,18 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [0.9.2]
+
+**In short:** the companion finds SolidCraft however it is installed, so uploads stop failing with "SolidCraft could not read … .sc" on a Linux whose Flatpak points to an uninstalled branch.
+
+Update: unpack the new companion zip over the old one and restart `easypdm-companion watch` (or log out and in, with autostart). The plugin is unchanged; no need to reinstall it.
+
+### Fixed
+- **"app/io.tangencylabs.solidcraft/x86_64/master is not installed".** On Linux the companion ran SolidCraft's command-line program through a bare `flatpak run`, which takes whatever branch the app's "current" points to; on a computer where that was an uninstalled "master" every upload failed with "SolidCraft could not read … .sc". The companion now uses `solidcraft-cli` on PATH when there is one, and otherwise runs the Flatpak with the branch that is actually installed (preferring "stable"). On Windows it also looks in `%LOCALAPPDATA%\Programs\SolidCraft` (an install for one user) besides Program Files and PATH, and on every computer it prints which SolidCraft it uses. ([EasyPDM #9](https://github.com/pawelcel/EasyPDM/issues/9))
+
+### Notes
+- **"Preview: … permission denied" in the plugin's dialogs is expected.** SolidCraft 0.50 previews a command before it runs, with its **Preview** box ticked when the dialog opens, and a preview gets none of the plugin's folder or command-group grants, so the plugin's request cannot be written there. **Run** still works with the grants given at install; untick **Preview** to hide the message.
+
 ## [0.9.1]
 
 **In short:** Log in, Log out and Download work again in newer SolidCraft versions, which refused them with "permission denied: read entry may not use the host import write-file".
