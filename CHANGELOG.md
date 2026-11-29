@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Changed
+- **No browser noise in the companion's terminal.** On Linux the browser the companion opens for signing in or picking an item wrote its own messages into the companion's terminal ("Fontconfig error", "ssl_client_socket_impl … handshake failed"), which read as if the companion had failed. The browser's output now goes nowhere.
+
 ## [0.9.2]
 
 **In short:** the companion finds SolidCraft however it is installed, so uploads stop failing with "SolidCraft could not read … .sc" on a Linux whose Flatpak points to an uninstalled branch.

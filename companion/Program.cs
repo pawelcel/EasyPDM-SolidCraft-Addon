@@ -78,10 +78,23 @@ static class Browser
     // starts with it. The macros find the window the same way (APP_WINDOW_TITLE, AppActivate).
     public const string WindowTitle = "EasyPDM — CAD item browser";
 
+    // On Linux the browser xdg-open starts inherits the companion's terminal, and Chrome writes
+    // its own noise there ("Fontconfig error", "ssl_client_socket_impl ... handshake failed"),
+    // which a user took for the companion failing. Its output goes to /dev/null instead -- not
+    // to a pipe, which a long-lived browser could fill and block on.
     public static void Open(string url)
     {
-        var psi = OperatingSystem.IsWindows() ? new ProcessStartInfo(url) { UseShellExecute = true }
-            : OperatingSystem.IsMacOS() ? new ProcessStartInfo("open", url) : new ProcessStartInfo("xdg-open", url);
+        ProcessStartInfo psi;
+        if (OperatingSystem.IsWindows())
+            psi = new ProcessStartInfo(url) { UseShellExecute = true };
+        else if (OperatingSystem.IsMacOS())
+            psi = new ProcessStartInfo("open", url);
+        else
+        {
+            psi = new ProcessStartInfo("sh");
+            foreach (var a in new[] { "-c", "exec xdg-open \"$1\" >/dev/null 2>&1", "sh", url })
+                psi.ArgumentList.Add(a);
+        }
         Process.Start(psi);
     }
 
