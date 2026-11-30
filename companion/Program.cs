@@ -67,6 +67,12 @@ static class Program
             Console.Error.WriteLine(e.Message);
             return 1;
         }
+        catch (HttpRequestException e)
+        {
+            // A wrong address, a stopped server or a firewall: say so instead of a stack trace.
+            Console.Error.WriteLine($"cannot reach the EasyPDM server: {e.Message}");
+            return 1;
+        }
     }
 }
 
@@ -303,6 +309,20 @@ sealed class Api
             _http.DefaultRequestHeaders.Add("Cookie", $"{SessionCookie}={token}");
     }
 
+    // The address as people type it: SolidCraft's Log in box and --server take what is in the
+    // address bar, which is often "192.168.1.10:5000" without the scheme. EasyPDM serves plain
+    // HTTP unless a reverse proxy adds TLS, so a missing scheme means http. Anything that still
+    // is not an absolute http(s) address is refused here, with a message, instead of reaching
+    // HttpClient as a relative URI and failing there with an exception nobody can act on.
+    public static string NormalizeServer(string server)
+    {
+        var s = server.Trim().TrimEnd('/');
+        if (!s.Contains("://")) s = "http://" + s;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https") || uri.Host == "")
+            throw new CompanionException($"\"{server.Trim()}\" is not a server address; give it like http://192.168.1.10:5000");
+        return s;
+    }
+
     public static Api FromConfig()
     {
         var c = Config.Load();
@@ -372,7 +392,7 @@ static class Commands
     public static async Task<int> Login(Options o)
     {
         var c = Config.Load();
-        var server = o["server"] ?? c.Server ?? throw new CompanionException("Give the server: --server http://host:port");
+        var server = Api.NormalizeServer(o["server"] ?? c.Server ?? throw new CompanionException("Give the server: --server http://host:port"));
         if (!o.Values.ContainsKey("password"))
         {
             Console.WriteLine(await DeviceLogin(server, openBrowser: !o.Values.ContainsKey("no-browser")));
@@ -396,6 +416,7 @@ static class Commands
     // own macro token. The password never passes through this program or the outbox.
     public static async Task<string> DeviceLogin(string server, bool openBrowser)
     {
+        server = Api.NormalizeServer(server);
         var api = new Api(server, null);
         var start = await api.Send(HttpMethod.Post, "/auth/device/start", new { client = "EasyPDM companion" })
             ?? throw new CompanionException("the server did not start a sign-in (is it older than 0.9?)");
@@ -815,6 +836,23 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             Console.Error.WriteLine($"[{id}] failed: {e.Message}");
             Notify?.Invoke(false, e.Message);
             result = new JsonObject { ["ok"] = false, ["message"] = e.Message };
+        }
+        catch (HttpRequestException e)
+        {
+            var message = $"cannot reach the EasyPDM server: {e.Message}";
+            Console.Error.WriteLine($"[{id}] failed: {message}");
+            Notify?.Invoke(false, message);
+            result = new JsonObject { ["ok"] = false, ["message"] = message };
+        }
+        catch (Exception e)
+        {
+            // A bug or an unforeseen state of one request must not end `watch`: the person sees
+            // the message in SolidCraft, the trace goes to the terminal for a bug report, and the
+            // next request is served as usual.
+            Console.Error.WriteLine($"[{id}] failed unexpectedly: {e}");
+            var message = $"unexpected error: {e.Message}";
+            Notify?.Invoke(false, message);
+            result = new JsonObject { ["ok"] = false, ["message"] = message };
         }
         result["id"] = id;
         await File.WriteAllTextAsync(Path.Combine(outbox, $"{id}.result.json"), result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

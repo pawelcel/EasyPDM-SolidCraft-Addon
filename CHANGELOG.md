@@ -6,6 +6,10 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Fixed
+- **Signing in with an address without `http://`.** Typing the server as `192.168.1.10:5000` in SolidCraft's Log in box crashed `easypdm-companion watch` ("An invalid request URI was provided"). A missing scheme now means `http://`, and an address that still makes no sense is refused with a message.
+- **`watch` keeps running after an unexpected error.** Any failure of one request now comes back to SolidCraft as a message, with the details in the terminal, instead of ending the companion; an unreachable server says "cannot reach the EasyPDM server" instead of printing a stack trace.
+
 ### Changed
 - **No browser noise in the companion's terminal.** On Linux the browser the companion opens for signing in or picking an item wrote its own messages into the companion's terminal ("Fontconfig error", "ssl_client_socket_impl … handshake failed"), which read as if the companion had failed. The browser's output now goes nowhere.
 
