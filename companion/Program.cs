@@ -550,7 +550,7 @@ sealed class SolidCraftCli(string? configured)
     // Which solidcraft-cli to run, found once and reported, so a failure says what was tried.
     //   --solidcraft-cli, when given;
     //   Windows: the installer's places (Program Files, or %LOCALAPPDATA%\Programs for an install
-    //            for one user), then PATH;
+    //            for one user; the newer when both exist), then PATH;
     //   Linux:   solidcraft-cli on PATH (a tarball, AppImage wrapper or package), then the Flatpak
     //            with the branch actually installed. A bare `flatpak run` takes whatever branch the
     //            app's "current" points to, and a user had it pointing to an uninstalled "master"
@@ -568,13 +568,17 @@ sealed class SolidCraftCli(string? configured)
         if (configured is not null) return [configured];
         if (OperatingSystem.IsWindows())
         {
-            foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                                         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs") })
-            {
-                var exe = Path.Combine(root, "SolidCraft", "solidcraft-cli.exe");
-                if (File.Exists(exe)) return [exe];
-            }
-            return [OnPath("solidcraft-cli.exe") ?? "solidcraft-cli.exe"];
+            // Both places can hold an install: an older one for all users left in Program Files
+            // and a newer one for this user. The newer SolidCraft writes designs in a format the
+            // older one cannot read (0.52 moved to design format 75), so take the most recently
+            // installed rather than the first found.
+            var installed = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs") }
+                .Select(root => Path.Combine(root, "SolidCraft", "solidcraft-cli.exe"))
+                .Where(File.Exists)
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
+            return [installed ?? OnPath("solidcraft-cli.exe") ?? "solidcraft-cli.exe"];
         }
         if (OnPath("solidcraft-cli") is { } onPath) return [onPath];
         const string app = "io.tangencylabs.solidcraft";

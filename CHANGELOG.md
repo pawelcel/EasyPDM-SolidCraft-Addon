@@ -8,6 +8,7 @@ released with EasyPDM itself; see the
 
 ### Fixed
 - **Signing in with an address without `http://`.** Typing the server as `192.168.1.10:5000` in SolidCraft's Log in box crashed `easypdm-companion watch` ("An invalid request URI was provided"). A missing scheme now means `http://`, and an address that still makes no sense is refused with a message.
+- **The newer SolidCraft on Windows when two are installed.** With SolidCraft both in Program Files and installed for one user, the companion took the Program Files one even when it was older; since SolidCraft 0.52 saves designs in a format older versions cannot read, uploads failed. It now takes the most recently installed one.
 - **`watch` keeps running after an unexpected error.** Any failure of one request now comes back to SolidCraft as a message, with the details in the terminal, instead of ending the companion; an unreachable server says "cannot reach the EasyPDM server" instead of printing a stack trace.
 
 ### Changed
