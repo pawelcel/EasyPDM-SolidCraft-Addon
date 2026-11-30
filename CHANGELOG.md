@@ -6,6 +6,12 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [0.9.3]
+
+**In short:** a sturdier companion: signing in with an address typed without `http://` works, one failed request no longer ends `watch`, and on Windows the newest of two SolidCraft installs is used, which SolidCraft 0.52's new design format needs.
+
+Update: unpack the new companion zip over the old one and restart `easypdm-companion watch` (or log out and in, with autostart). The plugin is unchanged; no need to reinstall it. The SolidCraft operations the companion runs were checked against SolidCraft 0.52.0 on Linux.
+
 ### Fixed
 - **Signing in with an address without `http://`.** Typing the server as `192.168.1.10:5000` in SolidCraft's Log in box crashed `easypdm-companion watch` ("An invalid request URI was provided"). A missing scheme now means `http://`, and an address that still makes no sense is refused with a message.
 - **The newer SolidCraft on Windows when two are installed.** With SolidCraft both in Program Files and installed for one user, the companion took the Program Files one even when it was older; since SolidCraft 0.52 saves designs in a format older versions cannot read, uploads failed. It now takes the most recently installed one.
