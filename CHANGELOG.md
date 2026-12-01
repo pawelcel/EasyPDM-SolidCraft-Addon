@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+- **A model to turn in 3D in EasyPDM.** With each design the companion now also sends a light GLB, SolidCraft's own export at standard quality, which EasyPDM shows as a model to turn in the item panel next to the picture. Needs EasyPDM 0.11 or later and, on a server with a list of allowed file types, `.glb` in it; otherwise the upload goes through without the 3D view and the terminal says why.
+
 ## [0.9.3]
 
 **In short:** a sturdier companion: signing in with an address typed without `http://` works, one failed request no longer ends `watch`, and on Windows the newest of two SolidCraft installs is used, which SolidCraft 0.52's new design format needs.

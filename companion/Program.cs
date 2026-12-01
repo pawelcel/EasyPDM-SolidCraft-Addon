@@ -12,7 +12,8 @@
 //     login bridge, and the program waits for the browser to create or pick the item
 //     (GET /create-tickets/{ticket});
 //   - the design goes up as the item's "cad" attachment named "<record name>.<revision>.sc", the
-//     STEP as its "step" attachment, a preview as its "image", and the mass into its properties.
+//     STEP as its "step" attachment, a preview as its "image", a light GLB for the browser's 3D
+//     view as its "mesh", and the mass into its properties.
 //
 // The outcome is written next to the request as <id>.result.json, and the processed files move
 // to outbox/done, so a request is never uploaded twice.
@@ -688,6 +689,16 @@ sealed class SolidCraftCli(string? configured)
         await RunScript(design, new JsonArray(Step("file.export_step", new JsonObject { ["path"] = step })), save: false) is not null
         && File.Exists(step);
 
+    // The light mesh for EasyPDM's 3D view: SolidCraft's own GLB export at its standard quality
+    // (a chord of 2e-4 of each body's size), which the server then quantizes. The browser never
+    // reads the STEP; this is what it turns.
+    public async Task<bool> ExportGlb(string design, string glb) =>
+        await RunScript(design, new JsonArray(Step("file.export", new JsonObject
+        {
+            ["path"] = glb, ["format"] = "glb", ["quality"] = "standard", ["overwrite"] = true,
+        })), save: false) is not null
+        && File.Exists(glb);
+
     public async Task<double?> MassKg(string design)
     {
         try
@@ -1011,10 +1022,30 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     {
         if (await cli.Snapshot(design, png))
             await api.Upload($"/items/{itemId}/attachments", png, baseName + ".png", new Dictionary<string, string> { ["role"] = "image" });
+        await UploadMesh(itemId, design, baseName, Path.ChangeExtension(png, ".glb"));
         if (await cli.MassKg(design) is double kg)
         {
             try { await api.Send(HttpMethod.Patch, $"/items/{itemId}/properties", new Dictionary<string, string> { ["mass"] = MassText(kg) }); }
             catch (CompanionException e) { Console.Error.WriteLine($"mass not saved: {e.Message}"); }
+        }
+    }
+
+    // The 3D view is an extra: a server older than 0.11 refuses the "mesh" role and one with an
+    // allow-list of file types may not take .glb yet. Either way the upload itself has gone
+    // through, so this only says once per run why there is no 3D view, and carries on.
+    bool _meshRefused;
+
+    async Task UploadMesh(string itemId, string design, string baseName, string glb)
+    {
+        if (_meshRefused || !await cli.ExportGlb(design, glb)) return;
+        try
+        {
+            await api.Upload($"/items/{itemId}/attachments", glb, baseName + ".glb", new Dictionary<string, string> { ["role"] = "mesh" });
+        }
+        catch (CompanionException e)
+        {
+            _meshRefused = true;
+            Console.Error.WriteLine($"  no 3D view: the server did not take the mesh ({e.Message}); EasyPDM 0.11 or later is needed, and .glb in its allowed file types if it has a list");
         }
     }
 
