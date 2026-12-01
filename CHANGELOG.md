@@ -6,8 +6,18 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.0]
+
+The first version numbered by date, like EasyPDM itself from 26.12 (three numbers here, which the plugin's Rust build needs); it follows 0.9.3.
+
+**In short:** the companion also sends a light 3D model with each design, which EasyPDM 26.12 turns in the browser.
+
+Update: unpack the new companion zip over the old one and restart `easypdm-companion watch` (or log out and in, with autostart). The plugin is unchanged; no need to reinstall it.
+
+![The model turned in 3D in EasyPDM's preview box](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM/images/using-model-3d.png)
+
 ### Added
-- **A model to turn in 3D in EasyPDM.** With each design the companion now also sends a light GLB, SolidCraft's own export at standard quality, which EasyPDM shows as a model to turn in the item panel next to the picture. Needs EasyPDM 0.11 or later and, on a server with a list of allowed file types, `.glb` in it; otherwise the upload goes through without the 3D view and the terminal says why.
+- **A model to turn in 3D in EasyPDM.** With each design the companion now also sends a light GLB, SolidCraft's own export at standard quality, which EasyPDM shows as a model to turn in the item panel next to the picture. Needs EasyPDM 26.12 or later and, on a server with a list of allowed file types, `.glb` in it; otherwise the upload goes through without the 3D view and the terminal says why.
 
 ## [0.9.3]
 

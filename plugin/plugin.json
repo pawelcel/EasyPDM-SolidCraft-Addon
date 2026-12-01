@@ -1,7 +1,7 @@
 {
   "id": "easypdm",
   "name": "EasyPDM",
-  "version": "0.9.3",
+  "version": "26.12.0",
   "description": "Upload designs to an EasyPDM server and download them, through the EasyPDM companion program.",
   "capabilities": [
     "commands@0.1"
