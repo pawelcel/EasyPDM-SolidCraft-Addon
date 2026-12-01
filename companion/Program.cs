@@ -1030,7 +1030,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         }
     }
 
-    // The 3D view is an extra: a server older than 26.12 refuses the "mesh" role and one with an
+    // The 3D view is an extra: a server older than 26.12.1 refuses the "mesh" role and one with an
     // allow-list of file types may not take .glb yet. Either way the upload itself has gone
     // through, so this only says once per run why there is no 3D view, and carries on.
     bool _meshRefused;
@@ -1045,7 +1045,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         catch (CompanionException e)
         {
             _meshRefused = true;
-            Console.Error.WriteLine($"  no 3D view: the server did not take the mesh ({e.Message}); EasyPDM 26.12 or later is needed, and .glb in its allowed file types if it has a list");
+            Console.Error.WriteLine($"  no 3D view: the server did not take the mesh ({e.Message}); EasyPDM 26.12.1 or later is needed, and .glb in its allowed file types if it has a list");
         }
     }
 
