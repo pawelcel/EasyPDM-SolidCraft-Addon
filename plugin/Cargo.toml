@@ -1,6 +1,6 @@
 [package]
 name = "easypdm-solidcraft"
-version = "26.12.1"
+version = "26.12.10"
 edition = "2021"
 license = "MIT"
 publish = false
