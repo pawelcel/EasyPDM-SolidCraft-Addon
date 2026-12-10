@@ -52,6 +52,30 @@
         }
       },
       {
+        "name": "folder",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Folder"
+          }
+        ],
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "string",
+              "title": "Download folder",
+              "format": "directory",
+              "description": "Where Download saves the designs from EasyPDM. With the Flatpak, a folder inside Documents."
+            }
+          },
+          "required": [
+            "folder"
+          ]
+        }
+      },
+      {
         "name": "login",
         "effect": "edit",
         "slots": [

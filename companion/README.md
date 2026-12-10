@@ -29,7 +29,8 @@ easypdm-companion status | logout | process | download
   gets a new revision only with a comment. The preview and the mass come from `solidcraft-cli`
   (the Flatpak on Linux, `Program Files\SolidCraft` on Windows; `--solidcraft-cli PATH` to
   override).
-- **Downloads** go to `Documents/EasyPDM/designs`, with the item link written into the design,
+- **Downloads** go to `Documents/EasyPDM/designs`, or to the folder chosen once with the plugin's
+  Folder command or `easypdm-companion folder DIR` (inside Documents with the Flatpak), with the item link written into the design,
   and open in the running SolidCraft through its local control channel when that is on.
 
 Releases carry `EasyPDM_SolidCraft_Companion_win-x64_vX.zip` and

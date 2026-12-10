@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+- **A Folder command.** The plugin's new Folder command (with a Browse… button) chooses once where Download saves designs; the companion keeps it and uses it without asking, instead of always `Documents/EasyPDM/designs`. With the Flatpak the folder has to be inside Documents, the only folder it sees, and a folder outside is refused with that reason. `easypdm-companion folder [DIR]` shows or sets it from the command line. A chosen folder that has gone is reported before an item is picked, not created again.
+
 ## [26.12.1]
 
 The first version numbered by date (year.month.day), like EasyPDM itself from 26.12.1; it follows 0.9.3.

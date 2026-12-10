@@ -144,7 +144,7 @@ fn upload(params: &Value) -> Result<Value, PluginError> {
     Ok(json!({ "queued": id, "message": "Sent to EasyPDM. The companion program uploads it." }))
 }
 
-// Login, logout and download need nothing from the design: they only leave a request for the
+// Login, logout, download and the download folder need nothing from the design: they only leave a request for the
 // companion, which does the work (the login is approved in the browser, so no password is ever
 // written here).
 fn simple_request(kind: &str, extra: Value) -> Result<Value, PluginError> {
@@ -157,6 +157,7 @@ fn simple_request(kind: &str, extra: Value) -> Result<Value, PluginError> {
     let message = match kind {
         "login" => "EasyPDM opens in the browser: allow the sign-in there.",
         "logout" => "Signing out of EasyPDM.",
+        "folder" => "The companion keeps this folder for downloads.",
         _ => "EasyPDM opens in the browser: pick the item to open.",
     };
     Ok(json!({ "queued": id, "message": message }))
@@ -171,6 +172,15 @@ impl Guest for Plugin {
             "login" => simple_request("login", json!({ "server": params.get("server").cloned().unwrap_or(Value::Null) }))?,
             "logout" => simple_request("logout", json!({}))?,
             "download" => simple_request("download", json!({}))?,
+            // Only the path travels: the companion, not the plugin, writes the downloads there,
+            // so the plugin needs no grant for the folder itself.
+            "folder" => {
+                let folder = params.get("folder").and_then(Value::as_str).unwrap_or("").trim();
+                if folder.is_empty() {
+                    return Err(invalid("folder", "choose a folder"));
+                }
+                simple_request("folder", json!({ "folder": folder }))?
+            }
             other => return Err(invalid("entry", &format!("unknown entry {other}"))),
         };
         Ok(result.to_string())

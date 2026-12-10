@@ -48,6 +48,7 @@ static class Program
                 case "process": return await Commands.Process(opts, watch: false);
                 case "watch": return await Commands.Process(opts, watch: true);
                 case "download": return await Commands.Download(opts);
+                case "folder": return Commands.Folder(args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")), opts);
                 default:
                     Console.WriteLine("""
                         easypdm-companion login --server http://host:port   approve the sign-in in the browser
@@ -57,6 +58,7 @@ static class Program
                         easypdm-companion process [--outbox DIR] [--no-browser]   upload what is waiting, then exit
                         easypdm-companion watch [--outbox DIR]     keep uploading what arrives
                         easypdm-companion download [--no-browser]  pick an item in the browser, open its design
+                        easypdm-companion folder [DIR]               the folder downloads go to (shows it without DIR)
                         easypdm-companion setup-solidcraft [--plugin easypdm.zip]   the SolidCraft plugin, set up for this computer
                         easypdm-companion autostart [--off]          start `watch` when you log in
                         """);
@@ -277,6 +279,9 @@ sealed class Config
     public string? Server { get; set; }
     public string? Token { get; set; }
     public string? DisplayName { get; set; }
+    // Where Download saves designs, chosen with the plugin's Folder entry (or `folder DIR`);
+    // null means Documents/EasyPDM/designs.
+    public string? DownloadFolder { get; set; }
 
     static string Dir => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyPDM")
@@ -486,6 +491,17 @@ static class Commands
         return 0;
     }
 
+    public static int Folder(string? folder, Options o)
+    {
+        if (folder is null)
+        {
+            Console.WriteLine(Downloads.Folder());
+            return 0;
+        }
+        Console.WriteLine(Downloads.Choose(folder, new SolidCraftCli(o["solidcraft-cli"])));
+        return 0;
+    }
+
     public static async Task<int> Download(Options o)
     {
         var r = await new Uploader(Api.FromConfig, new SolidCraftCli(o["solidcraft-cli"]), openBrowser: !o.Values.ContainsKey("no-browser")).Download();
@@ -520,7 +536,9 @@ static class Outbox
 {
     // ~/Documents/EasyPDM/outbox, in the language-specific Documents folder (xdg-user-dir on
     // Linux): the SolidCraft Flatpak sees only the Documents folder.
-    public static string DefaultPath()
+    public static string DefaultPath() => Path.Combine(Documents(), "EasyPDM", "outbox");
+
+    public static string Documents()
     {
         string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (!OperatingSystem.IsWindows())
@@ -534,11 +552,49 @@ static class Outbox
             }
             catch { /* no xdg-user-dir: keep the default */ }
         }
-        return Path.Combine(docs, "EasyPDM", "outbox");
+        return docs;
     }
 
     public static IEnumerable<string> Pending(string outbox) =>
         Directory.EnumerateFiles(outbox, "*.request.json").Order(StringComparer.Ordinal).ToList();
+}
+
+// Where Download saves designs: the folder chosen with the plugin's Folder entry, kept in the
+// config, or Documents/EasyPDM/designs while none is. Chosen once instead of asked on every
+// download, as in the FreeCAD and SolidWorks add-ons.
+static class Downloads
+{
+    public static string Folder()
+    {
+        var chosen = Config.Load().DownloadFolder;
+        if (string.IsNullOrEmpty(chosen)) return Path.Combine(Path.GetDirectoryName(Outbox.DefaultPath())!, "designs");
+        // Not re-created when it has gone: a removed or unmounted folder would otherwise come
+        // back as an empty folder in its place, and the designs would land somewhere unexpected.
+        if (!Directory.Exists(chosen))
+            throw new CompanionException($"the download folder {chosen} no longer exists; choose another with EasyPDM > Folder");
+        return chosen;
+    }
+
+    public static string Choose(string folder, SolidCraftCli cli)
+    {
+        folder = folder.Trim();
+        if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
+            throw new CompanionException($"{folder} is not an existing folder");
+        folder = Path.GetFullPath(folder);
+        // The SolidCraft Flatpak sees only the Documents folder: a design saved elsewhere could be
+        // neither opened nor given its EasyPDM link. Its folder picker hands out a folder outside
+        // Documents as a document-portal path (/run/user/<uid>/doc/...), refused here the same way.
+        if (cli.IsFlatpak)
+        {
+            var docs = Path.GetFullPath(Outbox.Documents()).TrimEnd('/') + "/";
+            if (!(folder.TrimEnd('/') + "/").StartsWith(docs, StringComparison.Ordinal))
+                throw new CompanionException($"the SolidCraft Flatpak sees only the Documents folder ({docs.TrimEnd('/')}); choose a folder inside it");
+        }
+        var c = Config.Load();
+        c.DownloadFolder = folder;
+        c.Save();
+        return $"downloads go to {folder}";
+    }
 }
 
 // The SolidCraft command-line program, for the preview image and the mass: the plugin cannot
@@ -547,6 +603,9 @@ static class Outbox
 sealed class SolidCraftCli(string? configured)
 {
     string[]? _cmd;
+
+    // SolidCraft runs as a Flatpak, which sees only the Documents folder.
+    public bool IsFlatpak => Command()?[0] == "flatpak";
 
     // Which solidcraft-cli to run, found once and reported, so a failure says what was tried.
     //   --solidcraft-cli, when given;
@@ -841,6 +900,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
                 "download" => await Download(),
                 "login" => await Login(request),
                 "logout" => await Logout(),
+                "folder" => new JsonObject { ["ok"] = true, ["message"] = Downloads.Choose(request["folder"]?.ToString() ?? "", cli) },
                 _ => throw new CompanionException($"unknown request kind {kind}"),
             };
             Console.WriteLine($"[{id}] {result["message"]}");
@@ -1176,8 +1236,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     }
 
     // Download: the item is picked in the browser (as the FreeCAD Download macro does, mode
-    // "download"), its current revision's .sc goes into Documents/EasyPDM/designs -- the
-    // SolidCraft Flatpak sees only the Documents folder -- with the item link written into it,
+    // "download"), its current revision's .sc goes into the download folder (Downloads) with the item link written into it,
     // and the running SolidCraft opens it.
     async Task<JsonObject> Login(JsonNode request)
     {
@@ -1196,9 +1255,10 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     public async Task<JsonObject> Download()
     {
         api = apiFactory();
+        // Before the browser, so a folder that has gone is said before an item is picked for nothing.
+        var folder = Downloads.Folder();
         var picked = await ChooseInBrowser("", mode: "download");
         var itemId = picked["itemId"]!.ToString();
-        var folder = Path.Combine(Path.GetDirectoryName(Outbox.DefaultPath())!, "designs");
         Directory.CreateDirectory(folder);
         cli.ScriptDir = Path.Combine(Path.GetDirectoryName(Outbox.DefaultPath())!, "outbox", "work", "download-" + Guid.NewGuid().ToString("N"));
         progress = new Progress(api);

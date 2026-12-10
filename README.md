@@ -39,7 +39,8 @@ self-hosted servers in tangency-labs/solidcraft#17343). So the integration has t
   `solidcraft-cli snapshot` (its background gradient cut out, as the FreeCAD add-on's preview is
   transparent) and the mass from `solidcraft-cli eval`. The outcome is written as
   `<id>.result.json` and the processed files move to `outbox/done`. Downloads are saved in
-  `Documents/EasyPDM/designs` with the item link written in and opened in SolidCraft through its
+  `Documents/EasyPDM/designs`, or the folder chosen with the plugin's **Folder** command (inside
+  Documents with the Flatpak, which sees only that folder), with the item link written in and opened in SolidCraft through its
   local control channel; login and logout come from the plugin's menu too, approved in the
   browser.
 
@@ -76,7 +77,7 @@ grants the groups and folders the plugin asks for.
 4. `easypdm-companion autostart`, so `watch` runs whenever you are logged in.
 5. To open downloads in SolidCraft: Preferences > Assistant > Agents through MCP > Let AI agents connect.
 
-**Upload / Download / Log in / Log out** are then buttons in the **Plugins** group of the
+**Upload / Download / Folder / Log in / Log out** are then buttons in the **Plugins** group of the
 **Model** ribbon (SolidCraft up to 0.43 also lists them in its Plugins menu under EasyPDM). They
 only leave requests in the outbox; the companion does the work, so keep it running.
 
