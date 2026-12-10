@@ -6,17 +6,15 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
-### Added
-- **Icons of their own.** Upload, Download, Folder, Log in and Log out show their own icons on the ribbon, in the menus and in their dialogs, instead of the same plug for all five; drawn in SolidCraft's icon style and palette, so they follow the light and dark themes. SolidCraft before 0.60 shows the plug as before.
-
 ## [26.12.10]
 
-**In short:** a Folder command chooses once where Download saves designs.
+**In short:** a Folder command chooses once where Download saves designs, and the commands have icons of their own.
 
 Update: unpack the new companion zip over the old one, run `easypdm-companion setup-solidcraft` again and install the plugin zip it writes in SolidCraft (Preferences → Plugins → Install plugin…, granting the outbox folder as before; the plugin has a new command), then restart `easypdm-companion watch`. Checked against SolidCraft 0.60.1 on Linux.
 
 ### Added
 - **A Folder command.** The plugin's new Folder command (with a Browse… button) chooses once where Download saves designs; the companion keeps it and uses it without asking, instead of always `Documents/EasyPDM/designs`. With the Flatpak the folder has to be inside Documents, the only folder it sees, and a folder outside is refused with that reason. `easypdm-companion folder [DIR]` shows or sets it from the command line. A chosen folder that has gone is reported before an item is picked, not created again.
+- **Icons of their own.** Upload, Download, Folder, Log in and Log out show their own icons on the ribbon, in the menus and in their dialogs, instead of the same plug for all five; drawn in SolidCraft's icon style and palette, so they follow the light and dark themes. SolidCraft before 0.60 shows the plug as before.
 
 ## [26.12.1]
 
