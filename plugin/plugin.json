@@ -20,6 +20,7 @@
         ],
         "input_schema": {
           "type": "object",
+          "x-solidcraft-icon": "icons/upload.svg",
           "properties": {
             "outbox_path": {
               "type": "string",
@@ -48,6 +49,7 @@
         ],
         "input_schema": {
           "type": "object",
+          "x-solidcraft-icon": "icons/download.svg",
           "properties": {}
         }
       },
@@ -62,6 +64,7 @@
         ],
         "input_schema": {
           "type": "object",
+          "x-solidcraft-icon": "icons/folder.svg",
           "properties": {
             "folder": {
               "type": "string",
@@ -86,6 +89,7 @@
         ],
         "input_schema": {
           "type": "object",
+          "x-solidcraft-icon": "icons/login.svg",
           "properties": {
             "server": {
               "type": "string",
@@ -106,6 +110,7 @@
         ],
         "input_schema": {
           "type": "object",
+          "x-solidcraft-icon": "icons/logout.svg",
           "properties": {}
         }
       }

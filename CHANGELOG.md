@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+- **Icons of their own.** Upload, Download, Folder, Log in and Log out show their own icons on the ribbon, in the menus and in their dialogs, instead of the same plug for all five; drawn in SolidCraft's icon style and palette, so they follow the light and dark themes. SolidCraft before 0.60 shows the plug as before.
+
 ## [26.12.10]
 
 **In short:** a Folder command chooses once where Download saves designs.
