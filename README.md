@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/easypdm-logo.svg" alt="EasyPDM logo" width="110"></p>
+<a href="#setting-it-up-on-a-computer"><img src="docs/images/banner.png" alt="EasyPDM for SolidCraft — upload and download your designs, with their linked parts. Free, open source." width="100%"></a>
 
 # EasyPDM for SolidCraft
 
