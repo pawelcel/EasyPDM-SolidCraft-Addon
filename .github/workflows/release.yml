@@ -44,6 +44,10 @@ jobs:
             cp companion/README.md LICENSE "build/$rid/"
             (cd "build/$rid" && zip -q -r "../../out/EasyPDM_SolidCraft_Companion_${rid}_v${VERSION}.zip" .)
           done
+          # The plugin on its own too, under the name the community plugin list looks for
+          # (tharje/solidcraft-plugins: <id>-plugin.zip). Without it the list offers the first zip,
+          # the Linux companion, to everyone, and its check in SolidCraft finds no plugin.json.
+          cp plugin/easypdm.zip out/easypdm-plugin.zip
       - name: Release notes from CHANGELOG.md
         run: |
           VERSION="${GITHUB_REF_NAME#v}"

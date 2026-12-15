@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+- **The plugin on its own in each release.** `easypdm-plugin.zip` sits beside the companion packages, so the [community plugin list](https://tharje.github.io/solidcraft-plugins/) offers the plugin itself instead of the Linux companion. It still needs the companion, whose `setup-solidcraft` makes the copy with this computer's outbox filled in. Added to 26.12.10 as well.
+
 ## [26.12.10]
 
 **In short:** a Folder command chooses once where Download saves designs, and the commands have icons of their own.

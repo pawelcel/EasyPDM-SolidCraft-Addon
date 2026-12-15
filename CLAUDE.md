@@ -38,3 +38,5 @@ user runs it, and never install over the user's SolidCraft or open windows on th
 - A release is a `vX.Y.Z` tag equal to the version in `plugin/plugin.json`, `plugin/Cargo.toml`
   and `companion/EasyPDM.Companion.csproj` (the workflow refuses otherwise). It opens a draft
   with `EasyPDM_SolidCraft_Companion_<win-x64|linux-x64>_vX.Y.Z.zip`; publishing stays manual.
+  It also carries the plugin alone as `easypdm-plugin.zip`: the community plugin list
+  (tharje/solidcraft-plugins) finds it by that name, so don't rename it.
