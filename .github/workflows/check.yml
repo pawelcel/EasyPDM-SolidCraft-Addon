@@ -30,5 +30,6 @@ jobs:
           P=$(python3 -c "import json; print(json.load(open('plugin/plugin.json'))['version'])")
           C=$(grep -oP '^version = "\K[^"]+' plugin/Cargo.toml)
           N=$(grep -oP '(?<=<Version>)[^<]+' companion/EasyPDM.Companion.csproj)
+          W=$(python3 -c "import json; print(json.load(open('solidcraft-workshop.json'))['version'])")
           echo "plugin.json $P, Cargo.toml $C, companion $N"
-          [ "$P" = "$C" ] && [ "$P" = "$N" ] || { echo "::error::Versions differ"; exit 1; }
+          [ "$P" = "$C" ] && [ "$P" = "$N" ] && [ "$P" = "$W" ] || { echo "::error::Versions differ"; exit 1; }

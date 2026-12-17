@@ -35,8 +35,12 @@ user runs it, and never install over the user's SolidCraft or open windows on th
 - Commit messages in English, explaining why the change is right.
 - CHANGELOG entries on one line each: the release workflow cuts the section into the GitHub
   release, which renders single newlines as line breaks.
-- A release is a `vX.Y.Z` tag equal to the version in `plugin/plugin.json`, `plugin/Cargo.toml`
-  and `companion/EasyPDM.Companion.csproj` (the workflow refuses otherwise). It opens a draft
+- A release is a `vX.Y.Z` tag equal to the version in `plugin/plugin.json`, `plugin/Cargo.toml`,
+  `companion/EasyPDM.Companion.csproj` and `solidcraft-workshop.json` (the workflow refuses otherwise). It opens a draft
   with `EasyPDM_SolidCraft_Companion_<win-x64|linux-x64>_vX.Y.Z.zip`; publishing stays manual.
   It also carries the plugin alone as `easypdm-plugin.zip`: the community plugin list
   (tharje/solidcraft-plugins) finds it by that name, so don't rename it.
+- `solidcraft-workshop.json` lists the plugin on the SolidCraft Workshop (workshop.solidcraft.io),
+  which picks up each published release by itself. Its `version` must equal the tag (the
+  workflows check it), and its pictures are release assets copied from `docs/workshop/`.
+  Rules: workshop.solidcraft.io/docs/publishing.md.
