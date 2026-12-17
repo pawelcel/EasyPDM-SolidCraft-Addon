@@ -49,6 +49,7 @@ static class Program
                 case "watch": return await Commands.Process(opts, watch: true);
                 case "download": return await Commands.Download(opts);
                 case "folder": return Commands.Folder(args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")), opts);
+                case "templates": return await Commands.WriteTemplates(opts);
                 default:
                     Console.WriteLine("""
                         easypdm-companion login --server http://host:port   approve the sign-in in the browser
@@ -59,6 +60,7 @@ static class Program
                         easypdm-companion watch [--outbox DIR]     keep uploading what arrives
                         easypdm-companion download [--no-browser]  pick an item in the browser, open its design
                         easypdm-companion folder [DIR]               the folder downloads go to (shows it without DIR)
+                        easypdm-companion templates                  the EasyPDM drawing templates (A3, A2, A1) in Documents/EasyPDM/SolidCraft
                         easypdm-companion setup-solidcraft [--plugin easypdm.zip]   the SolidCraft plugin, set up for this computer
                         easypdm-companion autostart [--off]          start `watch` when you log in
                         """);
@@ -482,12 +484,25 @@ static class Commands
             Notify = background ? Background.Notify : null,
         };
         Console.WriteLine($"EasyPDM companion: outbox {outbox}");
+        await Templates.Ensure(uploader.Cli);
         do
         {
             foreach (var request in Outbox.Pending(outbox))
                 await uploader.Handle(outbox, request);
             if (watch) await Task.Delay(TimeSpan.FromSeconds(2));
         } while (watch);
+        return 0;
+    }
+
+    public static async Task<int> WriteTemplates(Options o)
+    {
+        var written = await Templates.Write(new SolidCraftCli(o["solidcraft-cli"]), quiet: false);
+        if (written.Count == 0)
+        {
+            Console.Error.WriteLine("no templates written: drawings need SolidCraft 0.66 or later");
+            return 1;
+        }
+        foreach (var f in written) Console.WriteLine(f);
         return 0;
     }
 
@@ -600,7 +615,7 @@ static class Downloads
 // The SolidCraft command-line program, for the preview image and the mass: the plugin cannot
 // take a picture, and SolidCraft's own mass query comes back empty for a design without
 // materials, while `eval` measures every body at its (default) material.
-sealed class SolidCraftCli(string? configured)
+sealed partial class SolidCraftCli(string? configured)
 {
     string[]? _cmd;
 
@@ -682,7 +697,9 @@ sealed class SolidCraftCli(string? configured)
         }
     }
 
-    async Task<(int code, string stdout)> Run(params string[] args)
+    Task<(int code, string stdout)> Run(params string[] args) => Run(quietFailure: false, args);
+
+    async Task<(int code, string stdout)> Run(bool quietFailure, params string[] args)
     {
         var cmd = Command()!;
         var psi = new ProcessStartInfo(cmd[0]) { RedirectStandardOutput = true, RedirectStandardError = true };
@@ -691,7 +708,7 @@ sealed class SolidCraftCli(string? configured)
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
         await p.WaitForExitAsync();
-        if (p.ExitCode != 0)
+        if (p.ExitCode != 0 && !quietFailure)
             Console.Error.WriteLine($"  solidcraft-cli {args[0]} failed ({p.ExitCode}): {(await stderr).Trim()}");
         return (p.ExitCode, await stdout);
     }
@@ -700,19 +717,21 @@ sealed class SolidCraftCli(string? configured)
     // can see (the outbox's work folder, in Documents).
     public string ScriptDir { get; set; } = Path.GetTempPath();
 
-    async Task<JsonArray?> RunScript(string design, JsonArray steps, bool save)
+    // `design` null: a new, empty design that is not saved. `quietFailure`: a run expected to
+    // fail on an older SolidCraft (a command it does not have) is not reported as an error.
+    async Task<JsonArray?> RunScript(string? design, JsonArray steps, bool save, bool quietFailure = false)
     {
         Directory.CreateDirectory(ScriptDir);
         var script = Path.Combine(ScriptDir, $"script-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(script, steps.ToJsonString());
         try
         {
-            var args = save
-                ? new[] { "run", script, "--in", design, "--save", design, "--quiet" }
+            var args = design is null ? new[] { "run", script, "--results" }
+                : save ? new[] { "run", script, "--in", design, "--save", design, "--quiet" }
                 : new[] { "run", script, "--in", design, "--results" };
-            var (code, stdout) = await Run(args);
+            var (code, stdout) = await Run(quietFailure, args);
             if (code != 0) return null;
-            if (save && File.Exists(design + ".bak")) File.Delete(design + ".bak");
+            if (save && design is not null && File.Exists(design + ".bak")) File.Delete(design + ".bak");
             return save ? [] : JsonNode.Parse(stdout)?.AsArray();
         }
         finally { File.Delete(script); }
@@ -880,6 +899,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     // Running in the background nobody sees the console, so each outcome is also shown as a
     // desktop notification ("the item is released: add a comment" must reach the person).
     public Action<bool, string>? Notify { get; init; }
+    public SolidCraftCli Cli => cli;
     // One per run of this program, like the macros' runId: an EasyPDM tab this run opened takes
     // the next request itself instead of a new tab opening for every upload.
     readonly string _runId = Guid.NewGuid().ToString("N");
@@ -1053,9 +1073,11 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var revision = item["revisionLabel"]?.ToString() ?? "A";
         var baseName = $"{Sanitize(record)}.{revision}";
 
+        var drawings = await FillDrawings(itemId!, toUpload);
         await api.Upload($"/items/{itemId}/attachments", toUpload, baseName + ".sc", new Dictionary<string, string> { ["role"] = "cad" });
         if (exportStep && step is not null && File.Exists(step))
             await api.Upload($"/items/{itemId}/attachments", step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
+        await UploadDrawingPdf(itemId!, toUpload, drawings, Path.Combine(work, baseName + ".pdf"));
         await UploadPreviewAndMass(itemId!, toUpload, baseName, Path.Combine(outbox, Path.GetFileNameWithoutExtension(design) + ".png"));
         var bomNote = await SetBom(itemId!, bom);
 
@@ -1076,6 +1098,60 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             ["revision"] = revision,
             ["message"] = $"uploaded as {baseName}.sc" + (linkedCount > 0 ? $" with {linkedCount} linked design(s)" : "") + bomNote,
         };
+    }
+
+    // EasyPDM's title block on the design's drawings, filled from the item and saved into
+    // `design` (see Drawings.cs). Drawings are an extra: a server without the title block (older
+    // than 0.8) or a SolidCraft that cannot fill it is reported and the upload goes on.
+    async Task<List<EasyPdmDrawing>> FillDrawings(string itemId, string design)
+    {
+        var drawings = await cli.EasyPdmDrawings(design);
+        if (!drawings.Any(d => d.Sheets.Count > 0)) return drawings;
+        try
+        {
+            var tb = await api.Get($"/items/{itemId}/title-block") ?? throw new CompanionException("no title block data");
+            if (!await cli.FillEasyPdmDrawings(design, drawings, tb, await CompanyLogo(tb)))
+                Console.Error.WriteLine("  the drawing's title block was not filled");
+        }
+        catch (CompanionException e) { Console.Error.WriteLine($"  the drawing's title block was not filled: {e.Message}"); }
+        return drawings;
+    }
+
+    // The company logo from Settings > Company, into the work folder (the SolidCraft Flatpak
+    // reads only Documents). Fetched once per upload or download.
+    string? _logo;
+
+    async Task<string?> CompanyLogo(JsonNode tb)
+    {
+        if (tb["company"]?["hasLogo"]?.GetValue<bool>() != true) return null;
+        if (_logo is not null && File.Exists(_logo) && _logo.StartsWith(cli.ScriptDir, StringComparison.Ordinal)) return _logo;
+        Directory.CreateDirectory(cli.ScriptDir);
+        var raw = Path.Combine(cli.ScriptDir, "company-logo");
+        await api.DownloadTo("/settings/company/logo", raw);
+        // PNG or JPEG only (the server takes nothing else); SolidCraft goes by the extension.
+        var head = new byte[4];
+        await using (var f = File.OpenRead(raw)) await f.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false);
+        var file = raw + (head[0] == 0x89 && head[1] == (byte)'P' && head[2] == (byte)'N' && head[3] == (byte)'G' ? ".png" : ".jpg");
+        File.Move(raw, file, overwrite: true);
+        return _logo = file;
+    }
+
+    // The first drawing as the item's drawing PDF (role "pdf", one file per item as the macros
+    // send it). Marked with its EasyPDM layout when its first sheet is on EasyPDM's block, so the
+    // server writes the people into it on review and release, as it does for FreeCAD and
+    // SolidWorks; a drawing on another block goes unmarked and is never stamped.
+    async Task UploadDrawingPdf(string itemId, string design, List<EasyPdmDrawing> drawings, string pdf)
+    {
+        if (drawings.FirstOrDefault() is not { } first) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(pdf)!);
+        if (!await cli.ExportDrawingPdf(design, first.Id, pdf))
+        {
+            Console.Error.WriteLine("  the drawing's PDF was not exported");
+            return;
+        }
+        var fields = new Dictionary<string, string> { ["role"] = "pdf" };
+        if (first.FirstFormat is { } format) fields["sheetLayout"] = "easypdm-" + format;
+        await api.Upload($"/items/{itemId}/attachments", pdf, Path.GetFileName(pdf), fields);
     }
 
     async Task UploadPreviewAndMass(string itemId, string design, string baseName, string png)
@@ -1201,10 +1277,12 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         else
         {
             Console.WriteLine($"  component {record}");
+            var drawings = await FillDrawings(itemId!, copy);
             await api.Upload($"/items/{itemId}/attachments", copy, baseName + ".sc", new Dictionary<string, string> { ["role"] = "cad" });
             var step = Path.Combine(work, baseName + ".step");
             if (exportStep && await cli.ExportStep(copy, step))
                 await api.Upload($"/items/{itemId}/attachments", step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
+            await UploadDrawingPdf(itemId!, copy, drawings, Path.Combine(work, baseName + ".pdf"));
             await UploadPreviewAndMass(itemId!, copy, baseName, Path.Combine(work, baseName + ".png"));
             await SetBom(itemId!, bom);
         }
@@ -1352,6 +1430,9 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         {
             ["designId"] = "i" + itemId, ["itemId"] = itemId, ["recordName"] = record, ["revision"] = revision,
         });
+        // As the other add-ons refresh their sheets on download: an approval given since the
+        // upload reaches the drawing the next time it is opened.
+        await FillDrawings(itemId, target);
         await progress.Mark(itemId, "done");
         return (target, record, revision);
     }

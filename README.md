@@ -54,7 +54,19 @@ upload of it on its own, or `Documents/EasyPDM/linked-designs.json` (written ins
 component's file, which SolidCraft may have open). BOM positions the design no longer has are
 only reported, never removed. Components living inside one design are not split into items.
 
-SolidCraft has no drawing workspace yet, so there is no title block or drawing PDF for it.
+**Drawings** (SolidCraft 0.66 or later): the companion writes `EasyPDM A3.scdwgt`, `EasyPDM A2.scdwgt`
+and `EasyPDM A1.scdwgt` into `Documents/EasyPDM/SolidCraft` when it starts (or on
+`easypdm-companion templates`): EasyPDM's title block, the same 180 × 44 mm block with the same
+cells as the FreeCAD and SolidWorks sheets, for a new drawing from a template file. The cells read
+what SolidCraft knows (material, mass, scale, sheet) and the design properties the companion
+writes from the item (drawing number, revision, name, company); who drew and who approved the
+current revision, with the dates, the name in the project's other languages and the company
+logo come from EasyPDM. Upload fills them in the uploaded copy and sends the design's first
+drawing as the item's drawing PDF, marked as an EasyPDM sheet, so the server writes the people
+into it on review and release as it does for FreeCAD and SolidWorks; Download fills them in the
+downloaded design. Sheets on another title block (SolidCraft's built-in ISO 7200 one, which
+already shows the part number, legal owner and material from the same properties) are left as
+they are, and their drawing goes up as an unmarked PDF.
 
 ## Setting it up on a computer
 
@@ -132,6 +144,11 @@ plugin/build.sh      # needs Rust (target wasm32-unknown-unknown) and wasm-tools
   designs (components as items of their own, the assembly proposed as an Assembly in the form,
   the BOM set, the transfer panel showing the tree), the preview uploaded with its background
   cut out, and the browser brought to the front when Download asks for the item.
+
+- With solidcraft-cli 0.66.0 against a test server: the templates written, a drawing made from
+  the A3 one, uploaded with its PDF (company, name, number, revision, logo and format filled; the
+  name's PL and DE translations under it on a multilingual item), and the server's stamp after
+  review and release landing in DRAWN BY and APPROVED BY of that PDF.
 
 `plugin/wit/plugin.wit` is SolidCraft's plugin interface, copied unchanged from
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft)
