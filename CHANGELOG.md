@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Security
+- **Build tool checked before use.** The release and check workflows downloaded `wasm-tools`, which builds the plugin, without checking it; its SHA-256 is now verified against the digest GitHub lists for that release. The companion itself needed no change: it already keeps only the last part of the file names the server sends.
+
 ### Added
 - **The plugin on its own in each release.** `easypdm-plugin.zip` sits beside the companion packages, so the [community plugin list](https://tharje.github.io/solidcraft-plugins/) offers the plugin itself instead of the Linux companion. It still needs the companion, whose `setup-solidcraft` makes the copy with this computer's outbox filled in. Added to 26.12.10 as well.
 
