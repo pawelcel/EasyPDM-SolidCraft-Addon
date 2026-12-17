@@ -7,7 +7,7 @@
   "licence": "MIT",
   "min_app_version": "0.60.0",
   "summary": "Upload designs to a self-hosted EasyPDM server and download them back, with their linked parts. Needs the EasyPDM companion.",
-  "description": "README.md",
+  "description": "docs/WORKSHOP.md",
   "category": "productivity",
   "tags": ["pdm", "bom", "revisions", "self-hosted", "product-data-management"],
   "permissions": ["files:read", "files:write", "clock", "commands:file"],
