@@ -55,7 +55,7 @@ jobs:
           cp plugin/easypdm.zip out/easypdm-plugin.zip
           # The SolidCraft Workshop lists each published release by itself; solidcraft-workshop.json
           # names these pictures as release assets, so every release carries them.
-          cp docs/workshop/workshop-cover.png docs/workshop/workshop-solidcraft-window.png out/
+          cp docs/workshop/workshop-cover.png docs/workshop/workshop-solidcraft-window.png docs/workshop/workshop-drawing.png out/
       - name: Release notes from CHANGELOG.md
         run: |
           VERSION="${GITHUB_REF_NAME#v}"

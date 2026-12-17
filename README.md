@@ -66,7 +66,8 @@ drawing as the item's drawing PDF, marked as an EasyPDM sheet, so the server wri
 into it on review and release as it does for FreeCAD and SolidWorks; Download fills them in the
 downloaded design. Sheets on another title block (SolidCraft's built-in ISO 7200 one, which
 already shows the part number, legal owner and material from the same properties) are left as
-they are, and their drawing goes up as an unmarked PDF.
+they are, and their drawing goes up as an unmarked PDF. Step by step:
+[Drawings](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Drawings) on the wiki.
 
 ## Setting it up on a computer
 
@@ -149,6 +150,12 @@ plugin/build.sh      # needs Rust (target wasm32-unknown-unknown) and wasm-tools
   the A3 one, uploaded with its PDF (company, name, number, revision, logo and format filled; the
   name's PL and DE translations under it on a multilingual item), and the server's stamp after
   review and release landing in DRAWN BY and APPROVED BY of that PDF.
+- In SolidCraft 0.66.0's window (Flatpak, Linux): the templates written by the companion with that
+  SolidCraft, an upload to a released item with a comment (revision B, its title block and PDF
+  with the people cleared), and a download of a released multilingual item through the browser
+  ticket, opened with drawn by, approved by, the dates, the PL and DE names and the logo filled in.
+  Plugins cannot put buttons on the Drawing workspace's ribbon in 0.66, so Upload is pressed from
+  the Design workspace.
 
 `plugin/wit/plugin.wit` is SolidCraft's plugin interface, copied unchanged from
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft)

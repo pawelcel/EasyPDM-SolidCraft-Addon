@@ -3,6 +3,7 @@
 Keep your SolidCraft designs in [EasyPDM](https://easypdm.celmer.info/), a free, self-hosted PDM for
 small design teams: part numbers, revisions, statuses and locks, and a BOM built from your
 assemblies. Upload a design — with the designs it links — and download it back on any computer.
+Its drawings get EasyPDM's title block, filled in from the item.
 
 ![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Folder, Log in and Log out, and the Folder form](https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/workshop/workshop-solidcraft-window.png)
 
@@ -45,6 +46,18 @@ Step by step, with screenshots: [Installation](https://github.com/pawelcel/EasyP
   SolidCraft.
 - **Folder** — chooses once where downloads are saved (with the Flatpak, a folder inside Documents).
 - **Log in / Log out** — signs the companion in or out, approved in the browser.
+
+## Drawings
+
+SolidCraft 0.66 and later: the companion writes **EasyPDM A3, A2 and A1** drawing templates into
+`Documents/EasyPDM/SolidCraft`. On every Upload and Download the title block is filled in from
+EasyPDM — drawing number, revision, name, company and logo, who drew and who approved it — and the
+first drawing goes to EasyPDM as the item's PDF, which the server signs on review and release.
+EasyPDM's buttons stay on the Model ribbon: upload from the Design workspace.
+
+![A SolidCraft drawing on EasyPDM's A3 sheet, its title block filled in from EasyPDM](https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/workshop/workshop-drawing.png)
+
+Step by step: [Drawings](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Drawings).
 
 ## Permissions
 

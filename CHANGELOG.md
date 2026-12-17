@@ -6,11 +6,21 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.17]
+
+**In short:** SolidCraft drawings get EasyPDM's title block, filled in from the item, and go to EasyPDM as the drawing PDF; also a security check of the build tools.
+
+Update: unpack the new companion zip over the old one, run `easypdm-companion setup-solidcraft` again and install the plugin zip it writes in SolidCraft (Preferences → Plugins → Install plugin…, granting the outbox folder as before), then restart `easypdm-companion watch`; the drawing templates appear in `Documents/EasyPDM/SolidCraft`. Drawings need SolidCraft 0.66; checked against SolidCraft 0.66.0 on Linux. More on the wiki: [Drawings](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Drawings).
+
+![A SolidCraft drawing on EasyPDM's A3 sheet, its title block filled in from EasyPDM](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-drawing.png)
+
+![EasyPDM's title block on a SolidCraft drawing, close up](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-title-block.png)
+
 ### Security
 - **Build tool checked before use.** The release and check workflows downloaded `wasm-tools`, which builds the plugin, without checking it; its SHA-256 is now verified against the digest GitHub lists for that release. The companion itself needed no change: it already keeps only the last part of the file names the server sends.
 
 ### Added
-- **Drawings with EasyPDM's title block** (SolidCraft 0.66 or later). The companion writes A3, A2 and A1 drawing templates into `Documents/EasyPDM/SolidCraft` with the same title block as the FreeCAD and SolidWorks sheets. Upload and Download fill it from the item: drawing number, revision, name (with its translations on a multilingual project), company and logo, who drew and approved the current revision and when; material, mass, scale and sheet come from SolidCraft itself. Upload also sends the design's first drawing as the item's drawing PDF, which the server stamps on review and release like the other add-ons' sheets. `easypdm-companion templates` writes the templates again.
+- **Drawings with EasyPDM's title block** (SolidCraft 0.66 or later). The companion writes A3, A2 and A1 drawing templates into `Documents/EasyPDM/SolidCraft` with the same title block as the FreeCAD and SolidWorks sheets. Upload and Download fill it from the item: drawing number, revision, name (with its translations on a multilingual project), company and logo, who drew and approved the current revision and when; material, mass, scale and sheet come from SolidCraft itself. Upload also sends the design's first drawing as the item's drawing PDF, which the server stamps on review and release like the other add-ons' sheets. `easypdm-companion templates` writes the templates again. EasyPDM's buttons stay on the Model ribbon: SolidCraft 0.66 does not let plugins add buttons to the Drawing workspace, so a drawing is uploaded from the Design workspace.
 - **The plugin on its own in each release.** `easypdm-plugin.zip` sits beside the companion packages, so the [community plugin list](https://tharje.github.io/solidcraft-plugins/) offers the plugin itself instead of the Linux companion. It still needs the companion, whose `setup-solidcraft` makes the copy with this computer's outbox filled in. Added to 26.12.10 as well.
 
 ## [26.12.10]
