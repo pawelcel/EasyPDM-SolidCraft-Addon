@@ -21,6 +21,7 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/upload.svg",
+          "x-solidcraft-preview": false,
           "properties": {
             "outbox_path": {
               "type": "string",
@@ -50,6 +51,7 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/download.svg",
+          "x-solidcraft-preview": false,
           "properties": {}
         }
       },
@@ -65,6 +67,7 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/folder.svg",
+          "x-solidcraft-preview": false,
           "properties": {
             "folder": {
               "type": "string",
@@ -90,6 +93,7 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/problem.svg",
+          "x-solidcraft-preview": false,
           "properties": {}
         }
       },
@@ -105,6 +109,7 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/login.svg",
+          "x-solidcraft-preview": false,
           "properties": {
             "server": {
               "type": "string",
@@ -126,6 +131,7 @@
         "input_schema": {
           "type": "object",
           "x-solidcraft-icon": "icons/logout.svg",
+          "x-solidcraft-preview": false,
           "properties": {}
         }
       }
