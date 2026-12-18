@@ -355,7 +355,10 @@ sealed class Api
     {
         var r = await _http.GetAsync(Base + path);
         var text = await r.Content.ReadAsStringAsync();
-        return (r.StatusCode, text.Length > 0 ? JsonNode.Parse(text) : null);
+        // An error's text is not JSON ("Not logged in."): the status is the answer then.
+        JsonNode? node = null;
+        try { node = text.Length > 0 ? JsonNode.Parse(text) : null; } catch (JsonException) { }
+        return (r.StatusCode, node);
     }
 
     public async Task<(HttpStatusCode, JsonNode?)> PostRaw(string path, object body)
@@ -1058,7 +1061,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             exportStep = ticket["exportStep"]?.GetValue<bool?>() ?? true;
         }
 
-        var item = await api.Get($"/items/{itemId}") ?? throw new CompanionException("item not found");
+        var item = await ItemAsync(itemId!);
         if (existing && (item["isLocked"]?.GetValue<bool>() ?? false))
         {
             var status = item["status"]?.ToString();
@@ -1263,7 +1266,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             existing = ticket["existing"]?.GetValue<bool>() ?? false;
             exportStep = ticket["exportStep"]?.GetValue<bool?>() ?? true;
         }
-        var item = await api.Get($"/items/{itemId}") ?? throw new CompanionException("item not found");
+        var item = await ItemAsync(itemId!);
         var record = item["recordName"]?.ToString() ?? $"{item["itemNumber"]}({item["name"]})";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
         var baseName = $"{Sanitize(record)}.{revision}";
@@ -1325,6 +1328,19 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         return new JsonObject { ["ok"] = true, ["message"] = message };
     }
 
+    // The item a design says it belongs to. A design uploaded to one server and then used with
+    // another, or whose item was deleted, names an item this server does not have; a bare
+    // "404" left the person guessing.
+    async Task<JsonNode> ItemAsync(string itemId)
+    {
+        var (status, item) = await api.GetRaw($"/items/{Uri.EscapeDataString(itemId)}");
+        if (status == HttpStatusCode.OK && item is not null) return item;
+        if (status == HttpStatusCode.NotFound)
+            throw new CompanionException($"this design belongs to an item that is not on {api.Base[..^"/api".Length]}: it was deleted there, or the design was uploaded to another server");
+        // Anything else as the other calls report it (a login that has expired, say).
+        return await api.Get($"/items/{Uri.EscapeDataString(itemId)}") ?? throw new CompanionException("item not found");
+    }
+
     // "Report a problem": the design's item in the browser with EasyPDM's report form on it, signed
     // in through the one-time login bridge as the uploads are. A server without the form (before
     // the release after 26.12.17) shows just the item.
@@ -1339,7 +1355,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             && Path.Combine(outbox, did + ".link.json") is var file && File.Exists(file))
             itemId = JsonNode.Parse(await File.ReadAllTextAsync(file))?["itemId"]?.ToString();
         if (itemId is null) throw new CompanionException("this design is not in EasyPDM yet: upload it first");
-        var item = await api.Get($"/items/{Uri.EscapeDataString(itemId)}") ?? throw new CompanionException("item not found");
+        var item = await ItemAsync(itemId);
         var login = await api.Send(HttpMethod.Post, "/auth/browser-bridge-ticket", new { });
         var redirect = Uri.EscapeDataString($"/?item={Uri.EscapeDataString(itemId)}&report=1");
         var url = $"{api.Base}/auth/browser-login?ticket={Uri.EscapeDataString(login!["ticket"]!.ToString())}&redirect={redirect}";
@@ -1414,7 +1430,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     async Task<(string Path, string Record, string Revision)?> DownloadItem(string itemId, string folder, Dictionary<string, string> downloaded)
     {
         if (downloaded.TryGetValue(itemId, out var already)) return (already, "", "");
-        var item = await api.Get($"/items/{itemId}") ?? throw new CompanionException("item not found");
+        var item = await ItemAsync(itemId!);
         var atts = (await api.Get($"/items/{itemId}/attachments"))?.AsArray() ?? [];
         var designs = atts.Where(a => a?["role"]?.ToString() is null or "cad"
                 && (a?["fileName"]?.ToString() ?? "").EndsWith(".sc", StringComparison.OrdinalIgnoreCase)).ToList();

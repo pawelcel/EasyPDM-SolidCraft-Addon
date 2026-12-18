@@ -19,6 +19,7 @@ Update: unpack the new companion zip over the old one, run `easypdm-companion se
 
 ### Fixed
 - **No more red error in the commands' dialogs.** SolidCraft runs a command once as a preview while its dialog is open, without any of the plugin's permissions, so Upload showed "permission denied: command file.save_as needs the `file` permission" although access had been granted and Run worked. The commands change nothing to preview, so the Preview box is gone.
+- **A design from another server says so.** Uploading a design whose item is not on the server the companion is signed in to ended with "GET /items/…: 404"; the message now says that the item was deleted there or the design was uploaded to another server.
 
 ## [26.12.17]
 
