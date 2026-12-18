@@ -5,7 +5,7 @@ small design teams: part numbers, revisions, statuses and locks, and a BOM built
 assemblies. Upload a design — with the designs it links — and download it back on any computer.
 Its drawings get EasyPDM's title block, filled in from the item.
 
-![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Folder, Log in and Log out, and the Folder form](https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/workshop/workshop-solidcraft-window.png)
+![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Folder, Report a problem, Log in and Log out](https://raw.githubusercontent.com/pawelcel/EasyPDM-SolidCraft-Addon/main/docs/workshop/workshop-solidcraft-window.png)
 
 ## Before you install: you need two more things
 
