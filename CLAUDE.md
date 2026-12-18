@@ -12,7 +12,7 @@ and SolidWorks integrations in pawelcel/EasyPDM-FreeCAD-Addon and pawelcel/EasyP
   the `wasm32-unknown-unknown` target and `wasm-tools`); the zip is not committed.
 - `companion/` — the EasyPDM SolidCraft companion (.NET 10, single-file, self-contained in
   releases): logs in to the server, serves the outbox requests, drives SolidCraft through
-  `solidcraft-cli` and its local control channel. The README's "Tested so far" records what has
+  `solidcraft-cli` and its local control channel. The README's "Tested" records what has
   been seen working in SolidCraft itself.
 
 ## SolidCraft gotchas
