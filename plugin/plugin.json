@@ -52,6 +52,7 @@
           "type": "object",
           "x-solidcraft-icon": "icons/download.svg",
           "x-solidcraft-preview": false,
+          "x-solidcraft-dialog": false,
           "properties": {}
         }
       },
@@ -94,6 +95,7 @@
           "type": "object",
           "x-solidcraft-icon": "icons/problem.svg",
           "x-solidcraft-preview": false,
+          "x-solidcraft-dialog": false,
           "properties": {}
         }
       },
