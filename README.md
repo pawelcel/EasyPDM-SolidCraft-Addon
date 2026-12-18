@@ -6,12 +6,12 @@
 
 [![Release](https://img.shields.io/github/v/release/pawelcel/EasyPDM-SolidCraft-Addon?label=release)](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/releases/latest) [![License: MIT](https://img.shields.io/github/license/pawelcel/EasyPDM-SolidCraft-Addon)](LICENSE) [![Tests](https://img.shields.io/github/actions/workflow/status/pawelcel/EasyPDM-SolidCraft-Addon/check.yml?branch=main&label=tests)](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/actions/workflows/check.yml) [![Wiki](https://img.shields.io/badge/docs-wiki-blue)](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki)
 
-Upload, Download, Log in and Log out for [SolidCraft](https://github.com/tangency-labs/solidcraft), against an
+Upload, Download, Folder, Log in and Log out, and EasyPDM's title block on drawings, for [SolidCraft](https://github.com/tangency-labs/solidcraft), against an
 [EasyPDM](https://github.com/pawelcel/EasyPDM) server — a small, self-hosted PDM. Needs EasyPDM
 0.9 or later. Until 0.9 this lived in the EasyPDM repository (`EasyPDM.SolidCraft/` and
 `EasyPDM.Companion/`); its history came along.
 
-![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Log in and Log out in its Plugins group](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-plugins-ribbon.png)
+![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Folder, Log in and Log out in its Plugins group](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-plugins-ribbon.png)
 
 **Installing step by step, with screenshots: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Installation) on this add-on's wiki.**
 Downloads: the companion zip for Windows or Linux from the [latest release](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/releases).
@@ -20,7 +20,7 @@ SolidCraft plugins are WebAssembly components with **no network access** (SolidC
 RFC reserves it for signed plugins from a future curated index; EasyPDM asked for a path for
 self-hosted servers in tangency-labs/solidcraft#17343). So the integration has two parts:
 
-- **`plugin/`** — the SolidCraft plugin (Rust, `craft:plugin@0.1.0`). Its commands (Upload, Download, Log in, Log out)
+- **`plugin/`** — the SolidCraft plugin (Rust, `craft:plugin@0.1.0`). Its commands (Upload, Download, Folder, Log in, Log out)
   prepare an upload in a folder the user grants at install time (the *outbox*): the design as
   `.sc`, a STEP of it and a `<id>.request.json` with the design properties (part number,
   revision…) and EasyPDM's link to the item, kept under the design metadata key
