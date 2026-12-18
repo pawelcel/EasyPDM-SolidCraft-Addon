@@ -41,6 +41,7 @@ Step by step: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addo
 | **Upload** | Sends the open design, with the designs it links, to EasyPDM; a new design gets its number in the browser, later uploads go straight to its item — [Upload and Download](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Upload-and-Download) |
 | **Download** | Picks an item in the browser, saves it with its linked designs and opens it in SolidCraft |
 | **Folder** | Chooses once where downloads are saved |
+| **Report a problem** | Opens the design's item in the browser with EasyPDM's report form on it (the EasyPDM release after 26.12.17) |
 | **Log in / Log out** | Approved in the browser |
 | **Drawings** | A3, A2 and A1 templates with EasyPDM's title block, filled in on every upload and download; the first drawing goes up as the item's PDF — [Drawings](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Drawings) |
 

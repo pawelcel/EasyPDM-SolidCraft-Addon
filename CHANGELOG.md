@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+- **Report a problem.** The plugin's new command opens the design's item in the browser with EasyPDM's report form on it, where you say what is wrong and add a photo or a file. Needs the EasyPDM release after 26.12.17, and both the new companion and the new plugin; an older server shows just the item.
+
 ## [26.12.17]
 
 **In short:** SolidCraft drawings get EasyPDM's title block, filled in from the item, and go to EasyPDM as the drawing PDF; also a security check of the build tools.

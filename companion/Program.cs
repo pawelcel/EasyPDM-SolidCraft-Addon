@@ -920,6 +920,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
                 "download" => await Download(),
                 "login" => await Login(request),
                 "logout" => await Logout(),
+                "problem" => await ReportProblem(outbox, request),
                 "folder" => new JsonObject { ["ok"] = true, ["message"] = Downloads.Choose(request["folder"]?.ToString() ?? "", cli) },
                 _ => throw new CompanionException($"unknown request kind {kind}"),
             };
@@ -1322,6 +1323,33 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             : Config.Load().Server ?? throw new CompanionException("give the EasyPDM server address");
         var message = await Commands.DeviceLogin(server, openBrowser);
         return new JsonObject { ["ok"] = true, ["message"] = message };
+    }
+
+    // "Report a problem": the design's item in the browser with EasyPDM's report form on it, signed
+    // in through the one-time login bridge as the uploads are. A server without the form (before
+    // the release after 26.12.17) shows just the item.
+    async Task<JsonObject> ReportProblem(string outbox, JsonNode request)
+    {
+        api = apiFactory();
+        var link = request["easypdm"];
+        var itemId = link?["itemId"]?.ToString();
+        // Uploaded once and not since: the design knows only its own id, the upload left the item
+        // beside it.
+        if (itemId is null && link?["designId"]?.ToString() is { Length: > 0 } did && !did.Contains('/') && !did.Contains('\\')
+            && Path.Combine(outbox, did + ".link.json") is var file && File.Exists(file))
+            itemId = JsonNode.Parse(await File.ReadAllTextAsync(file))?["itemId"]?.ToString();
+        if (itemId is null) throw new CompanionException("this design is not in EasyPDM yet: upload it first");
+        var item = await api.Get($"/items/{Uri.EscapeDataString(itemId)}") ?? throw new CompanionException("item not found");
+        var login = await api.Send(HttpMethod.Post, "/auth/browser-bridge-ticket", new { });
+        var redirect = Uri.EscapeDataString($"/?item={Uri.EscapeDataString(itemId)}&report=1");
+        var url = $"{api.Base}/auth/browser-login?ticket={Uri.EscapeDataString(login!["ticket"]!.ToString())}&redirect={redirect}";
+        if (openBrowser) Browser.Open(url);
+        else Console.WriteLine($"  open in the browser: {url}");
+        return new JsonObject
+        {
+            ["ok"] = true, ["itemId"] = itemId,
+            ["message"] = $"{item["recordName"]?.ToString() ?? "the item"} is open in the browser: say what is wrong there",
+        };
     }
 
     static async Task<JsonObject> Logout()

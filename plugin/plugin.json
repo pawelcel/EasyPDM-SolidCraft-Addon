@@ -79,6 +79,21 @@
         }
       },
       {
+        "name": "problem",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Report a problem"
+          }
+        ],
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/problem.svg",
+          "properties": {}
+        }
+      },
+      {
         "name": "login",
         "effect": "edit",
         "slots": [

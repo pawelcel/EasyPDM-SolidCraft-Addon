@@ -158,9 +158,22 @@ fn simple_request(kind: &str, extra: Value) -> Result<Value, PluginError> {
         "login" => "EasyPDM opens in the browser: allow the sign-in there.",
         "logout" => "Signing out of EasyPDM.",
         "folder" => "The companion keeps this folder for downloads.",
+        "problem" => "EasyPDM opens in the browser: say what is wrong there.",
         _ => "EasyPDM opens in the browser: pick the item to open.",
     };
     Ok(json!({ "queued": id, "message": message }))
+}
+
+// "Report a problem": the companion opens the design's item in the browser with the report form on
+// it. A design uploaded once does not carry its item yet (see link_file), so its designId goes
+// along and the companion looks the item up: a plugin must not read a file that may be missing.
+fn problem() -> Result<Value, PluginError> {
+    let meta = run("document.metadata", json!({}))?;
+    let link = meta.get("metadata").and_then(|m| m.get(META_KEY)).cloned().unwrap_or(Value::Null);
+    if link.get("itemId").or_else(|| link.get("designId")).is_none() {
+        return Err(invalid("design", "this design is not in EasyPDM yet: upload it first"));
+    }
+    simple_request("problem", json!({ "easypdm": link }))
 }
 
 impl Guest for Plugin {
@@ -171,6 +184,7 @@ impl Guest for Plugin {
             "upload" => upload(&params)?,
             "login" => simple_request("login", json!({ "server": params.get("server").cloned().unwrap_or(Value::Null) }))?,
             "logout" => simple_request("logout", json!({}))?,
+            "problem" => problem()?,
             "download" => simple_request("download", json!({}))?,
             // Only the path travels: the companion, not the plugin, writes the downloads there,
             // so the plugin needs no grant for the folder itself.
