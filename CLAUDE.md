@@ -17,7 +17,8 @@ and SolidWorks integrations in pawelcel/EasyPDM-FreeCAD-Addon and pawelcel/EasyP
 
 ## SolidCraft gotchas
 
-- Needs SolidCraft 0.43 or later: 0.42 cannot grant a plugin a command group in its window.
+- Needs SolidCraft 0.60 or later (the Workshop manifest's `min_app_version`; tested on 0.60.1 and
+  0.66.0); drawings need 0.66. Before 0.43 a plugin could not be granted a command group at all.
 - The plugin menu slot's `name` is the command's title in the Plugins menu; 0.43 moves a slot
   named after the File or Help menu into that menu. Name slots after the command.
 - SolidCraft voids a whole plugin call when one of its reads fails, even a handled one: never

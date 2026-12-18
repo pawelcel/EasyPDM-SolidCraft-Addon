@@ -73,11 +73,8 @@ they are, and their drawing goes up as an unmarked PDF. Step by step:
 
 Step by step with screenshots, for Windows and Linux: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Installation) on this add-on's wiki.
 
-Needs **SolidCraft 0.43** or later: Upload saves and exports through SolidCraft's `file` commands,
-which a plugin may use only when the user grants it that command group, and 0.42 has no way to
-grant one in its window (its README: "this version has no grant UI yet"); 0.43's install dialog
-grants the groups and folders the plugin asks for.
-
+Needs **SolidCraft 0.60** or later, the version the Workshop lists; drawings need **0.66**.
+Tested on 0.60.1 and 0.66.0 (see [Tested](#tested)); older versions are not tested any more.
 
 1. `easypdm-companion login --server http://host:port` — allow the sign-in in the browser.
 2. `easypdm-companion setup-solidcraft --plugin easypdm.zip` — writes
@@ -91,19 +88,8 @@ grants the groups and folders the plugin asks for.
 5. To open downloads in SolidCraft: Preferences > Assistant > Agents through MCP > Let AI agents connect.
 
 **Upload / Download / Folder / Log in / Log out** are then buttons in the **Plugins** group of the
-**Model** ribbon (SolidCraft up to 0.43 also lists them in its Plugins menu under EasyPDM). They
-only leave requests in the outbox; the companion does the work, so keep it running.
-
-Every command writes its request file, so every entry is declared `"effect": "edit"`, even the
-ones that change nothing in the design: since tangency-labs/solidcraft#18741 SolidCraft refuses
-the `write-file` host import to a `read` entry whatever folders were granted ("read entry may not
-use the host import write-file"), which broke Log in, Log out and Download before 0.9.1.
-
-The names come from each entry's `menu` slot: SolidCraft 0.42 and 0.43 title a plugin command in
-the Plugins menu with its menu slot's name, and 0.43 additionally moves an entry into its File or
-Help menu when the slot names one of those -- labelled there `EasyPDM · upload`, with the entry's
-id. Slots naming File made every command read "File…", so they name the command instead and stay
-in the Plugins menu.
+**Model** ribbon. They only leave requests in the outbox; the companion does the work, so keep
+it running.
 
 ## Building the plugin
 
@@ -111,51 +97,20 @@ in the Plugins menu.
 plugin/build.sh      # needs Rust (target wasm32-unknown-unknown) and wasm-tools
 ```
 
-## Tested so far
+## Tested
 
-- SolidCraft 0.42.0 installs, inspects and runs the plugin headless, but refuses the `file` group:
-  0.42 has no way to grant a command group, headless or in its window (the Upload dialog says
-  "permissions that have not been granted: file" and keeps Run off).
-- With the 0.42 nightly (2026-11-15), which grants through `plugin.install`, the upload entry
-  writes the `.sc`, the STEP and the request; the `.sc` reopens in 0.42 with its body intact.
-- The companion, against a test server, with a script standing in for the browser: a new item
-  created through the ticket gets the `.sc`, STEP, preview and mass; a linked item in progress
-  takes the same revision again; a linked released item is refused without a comment and gets
-  revision B with one.
-- The round trip in one headless session (0.42 nightly) against the test server: the first
-  upload creates the item through the browser ticket, the second writes the link and part
-  number into the design and goes to the same item without the browser; two uploads in the
-  same second before the companion runs get distinct requests, and both land in one item.
-- The whole menu in one headless session against the test server, with the companion in
-  `watch`: Log in (approved in the browser), Upload (new item through the ticket), Download
-  (picked in the browser, saved with the link; opening checked against a stand-in control
-  channel, since no SolidCraft window was running), Log out (token revoked on the server).
-- An assembly linking one part twice: the part uploaded first as a component (`.sc`, STEP,
-  preview), then the assembly with the BOM part × 2; download brought both into one folder with
-  the link resolving to the downloaded part; uploading again went through without the browser.
-- In SolidCraft 0.43's own window, installed through Plugins > Install plugin… with the `file`
-  group and the outbox granted, against a real server: Upload created the item through the
-  browser, Download picked it in the tab Upload had opened, saved it and opened it in SolidCraft
-  once "Let AI agents connect" was on. Without that setting the design is saved and the result
-  says why it was not opened.
-- In SolidCraft 0.50's window: the old plugin's Log in refused with "read entry may not use the
-  host import write-file"; plugin 0.9.1 installed from the ribbon-era Preferences > Plugins left its
-  request, and the running companion opened the browser to approve the sign-in.
-- Also in the window: Log in / Log out from the plugin's menu, and an assembly of two linked
-  designs (components as items of their own, the assembly proposed as an Assembly in the form,
-  the BOM set, the transfer panel showing the tree), the preview uploaded with its background
-  cut out, and the browser brought to the front when Download asks for the item.
+- **SolidCraft 0.66.0**, Flatpak on Linux (2026-12-17), in its window against a test server: the
+  plugin's buttons on the Model ribbon; the drawing templates written by the companion; a drawing
+  uploaded to a released item with a comment (revision B, its title block and PDF with the people
+  cleared); a released multilingual item downloaded through the browser and opened with drawn by,
+  approved by, the dates, the PL and DE names and the logo in its title block. With its CLI: the
+  PDF's DRAWN BY and APPROVED BY stamped by the server on review and release; Upload, Download,
+  Folder and `plugin.check` after the security review. Plugins cannot put buttons on the Drawing
+  workspace's ribbon in 0.66, so a drawing is uploaded from the Design workspace.
+- **SolidCraft 0.60.1**, Linux (2026-12-10): the Folder command, the icons, Upload and Download.
 
-- With solidcraft-cli 0.66.0 against a test server: the templates written, a drawing made from
-  the A3 one, uploaded with its PDF (company, name, number, revision, logo and format filled; the
-  name's PL and DE translations under it on a multilingual item), and the server's stamp after
-  review and release landing in DRAWN BY and APPROVED BY of that PDF.
-- In SolidCraft 0.66.0's window (Flatpak, Linux): the templates written by the companion with that
-  SolidCraft, an upload to a released item with a comment (revision B, its title block and PDF
-  with the people cleared), and a download of a released multilingual item through the browser
-  ticket, opened with drawn by, approved by, the dates, the PL and DE names and the logo filled in.
-  Plugins cannot put buttons on the Drawing workspace's ribbon in 0.66, so Upload is pressed from
-  the Design workspace.
+Earlier rounds, on SolidCraft 0.42 to 0.50 (headless sessions, assemblies of linked designs, the
+plugin menu, sign-in from SolidCraft), are in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 `plugin/wit/plugin.wit` is SolidCraft's plugin interface, copied unchanged from
 [tangency-labs/solidcraft](https://github.com/tangency-labs/solidcraft)
