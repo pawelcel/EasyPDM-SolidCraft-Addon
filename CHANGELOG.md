@@ -12,6 +12,8 @@ released with EasyPDM itself; see the
 
 Update: unpack the new companion zip over the old one, run `easypdm-companion setup-solidcraft` again and install the plugin zip it writes in SolidCraft (Preferences → Plugins → Install plugin…, granting the outbox folder as before; the plugin has a new command), then restart `easypdm-companion watch`. Update the EasyPDM server to 26.12.18 first.
 
+![SolidCraft's Model ribbon with the new Report a problem command in EasyPDM's group](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-plugins-ribbon.png)
+
 ### Added
 - **Report a problem.** The plugin's new command opens the design's item in the browser with EasyPDM's report form on it, where you say what is wrong and add a photo or a file. Needs EasyPDM 26.12.18, and both the new companion and the new plugin; an older server shows just the item.
 

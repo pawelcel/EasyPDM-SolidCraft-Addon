@@ -11,7 +11,7 @@ EasyPDM for [SolidCraft](https://github.com/tangency-labs/solidcraft): upload yo
 back with their linked parts, and give drawings EasyPDM's title block, filled in from the item.
 SolidCraft 0.60 or later (drawings 0.66), an EasyPDM server from 0.9.
 
-![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Folder, Log in and Log out in its Plugins group](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-plugins-ribbon.png)
+![SolidCraft's Model ribbon with EasyPDM's Upload, Download, Folder, Report a problem, Log in and Log out in its Plugins group](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/solidcraft-plugins-ribbon.png)
 
 **Everything step by step, with screenshots: [the wiki](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki).**
 
