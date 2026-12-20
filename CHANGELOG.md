@@ -6,6 +6,14 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.20]
+
+**In short:** the companion gets an icon in the system tray, and Cancel in the browser stops a transfer.
+
+Update: quit the running companion (`watch` in its terminal), unpack the new companion zip over the old one, start `easypdm-companion` without a command, and choose **Start with the computer** in the icon's menu (or run `easypdm-companion autostart` once) so the icon replaces the old `watch --background` entry at login. The plugin has not changed: there is nothing to reinstall in SolidCraft. Works with EasyPDM 26.12.18.
+
+![The EasyPDM companion's menu in the system tray: status, last result, Download, Folder, Log out, Start with the computer, Show the log, Quit](https://raw.githubusercontent.com/wiki/pawelcel/EasyPDM-SolidCraft-Addon/images/companion-tray-menu.png)
+
 ### Added
 - **The companion lives in the system tray.** Started without a command (a double click, or at login after `easypdm-companion autostart`), it shows an icon whose menu says what it is doing and how the last upload or download ended, with Download, Folder…, Log in / Log out, Start with the computer, Show the log and Quit; closing a terminal no longer stops it. Run `autostart` again once to switch from the old `watch --background` entry. `watch` in a terminal still works, and only one of them serves the outbox at a time.
 - **Cancel in the browser stops the transfer.** The Cancel button of EasyPDM's transfer panel now stops an upload or download before the next file, and while the item is being chosen in the browser; what was already sent stays.
