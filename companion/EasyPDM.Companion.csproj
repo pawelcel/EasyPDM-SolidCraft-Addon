@@ -9,6 +9,15 @@
     <RootNamespace>EasyPDM.Companion</RootNamespace>
     <Version>26.12.18</Version>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+
+  <!-- The icon in the system tray (Tray.cs). -->
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <AvaloniaResource Include="icon.png" />
+  </ItemGroup>
 
 </Project>

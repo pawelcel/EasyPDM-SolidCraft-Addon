@@ -20,7 +20,8 @@ self-hosted servers in tangency-labs/solidcraft#17343). So the integration has t
   only until the design knows its item: SolidCraft voids a whole plugin call when one of its
   reads fails, even one the plugin handles, so it never asks for a file that may not exist.
 - **[`companion/`](../companion/)** — the EasyPDM SolidCraft companion, a small EasyPDM program on the same
-  computer (`easypdm-companion login | logout | status | process | watch`). It picks requests
+  computer (`easypdm-companion login | logout | status | process | watch`, and without a command
+  an icon in the system tray, `Tray.cs`, serving the outbox like `watch`). It picks requests
   up and uploads them the way the FreeCAD and SolidWorks macros do: a design already linked to
   an item goes to it (a released item gets a new revision only with a comment), otherwise the
   item is created or picked in the browser through the macros' ticket flow; the design goes up

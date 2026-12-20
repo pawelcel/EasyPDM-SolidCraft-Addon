@@ -32,7 +32,13 @@ namespace EasyPDM.Companion;
 
 static class Program
 {
-    static async Task<int> Main(string[] args)
+    // Without a command (a double click, autostart): the icon in the system tray, which serves the
+    // outbox as `watch` does and shows what happens. The window library needs the main thread.
+    [STAThread]
+    static int Main(string[] args) =>
+        args.Length == 0 || args[0] == "tray" ? TrayApp.Run(Options.Parse(args.Skip(1).ToArray())) : Command(args).GetAwaiter().GetResult();
+
+    static async Task<int> Command(string[] args)
     {
         var cmd = args.FirstOrDefault() ?? "help";
         var opts = Options.Parse(args.Skip(1).ToArray());
@@ -52,6 +58,7 @@ static class Program
                 case "templates": return await Commands.WriteTemplates(opts);
                 default:
                     Console.WriteLine("""
+                        easypdm-companion                            the icon in the system tray (serves the outbox like `watch`)
                         easypdm-companion login --server http://host:port   approve the sign-in in the browser
                         easypdm-companion login --server URL --password [--user NAME]   sign in with the password instead
                         easypdm-companion logout
@@ -62,7 +69,7 @@ static class Program
                         easypdm-companion folder [DIR]               the folder downloads go to (shows it without DIR)
                         easypdm-companion templates                  the EasyPDM drawing templates (A3, A2, A1) in Documents/EasyPDM/SolidCraft
                         easypdm-companion setup-solidcraft [--plugin easypdm.zip]   the SolidCraft plugin, set up for this computer
-                        easypdm-companion autostart [--off]          start `watch` when you log in
+                        easypdm-companion autostart [--off]          the tray icon when you log in
                         """);
                     return cmd == "help" ? 0 : 2;
             }
@@ -81,7 +88,7 @@ static class Program
     }
 }
 
-sealed class CompanionException(string message) : Exception(message);
+class CompanionException(string message) : Exception(message);
 
 static class Browser
 {
@@ -252,6 +259,14 @@ sealed class Progress
 
     // The file that was going when the run broke off.
     public Task FailCurrent() => current is { } key ? Mark(key, "failed") : Task.CompletedTask;
+
+    // The Cancel button of the web app's transfer panel, for the run this program started.
+    public async Task<bool> Cancelled()
+    {
+        if (api is null) return false;
+        try { return (await api.GetRaw("/progress/cancelled")).Item2?["cancelled"]?.GetValue<int>() == 1; }
+        catch { return false; }   // the panel is information: a failed question stops nothing
+    }
 
     public Task Finish() => Send(HttpMethod.Post, "/progress/finish", new { });
 }
@@ -480,6 +495,10 @@ static class Commands
     {
         var outbox = o["outbox"] ?? Outbox.DefaultPath();
         Directory.CreateDirectory(outbox);
+        // One program serves the outbox: `watch` in a terminal and the tray icon side by side would
+        // both take the same request.
+        using var serving = Outbox.Serve(outbox)
+            ?? throw new CompanionException("another EasyPDM companion already serves this outbox (the tray icon or `watch`)");
         var background = o.Values.ContainsKey("background");
         if (background) Background.Start();
         var uploader = new Uploader(Api.FromConfig, new SolidCraftCli(o["solidcraft-cli"]), openBrowser: o.Values.ContainsKey("no-browser") is false)
@@ -571,6 +590,13 @@ static class Outbox
             catch { /* no xdg-user-dir: keep the default */ }
         }
         return docs;
+    }
+
+    // Held while a program serves the outbox; null when another one does.
+    public static FileStream? Serve(string outbox)
+    {
+        try { return new FileStream(Path.Combine(outbox, ".served"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException) { return null; }
     }
 
     public static IEnumerable<string> Pending(string outbox) =>
@@ -908,13 +934,40 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     readonly string _runId = Guid.NewGuid().ToString("N");
     bool _tabOpened;
 
+    // One request at a time, whether it came from SolidCraft or from the tray menu.
+    public static readonly SemaphoreSlim Gate = new(1, 1);
+
+    // Cancel in the browser's transfer panel, asked before every file and while the browser is
+    // waited for, as the FreeCAD add-on asks. What has gone stays.
+    sealed class CancelledInBrowser() : CompanionException("cancelled in the browser; what was already sent stays in EasyPDM");
+
+    async Task StopIfCancelled()
+    {
+        if (await progress.Cancelled()) throw new CancelledInBrowser();
+    }
+
     public async Task Handle(string outbox, string requestPath)
     {
         var request = JsonNode.Parse(await File.ReadAllTextAsync(requestPath))!;
         var id = request["id"]?.ToString() ?? Path.GetFileName(requestPath).Split('.')[0];
+        var result = await Serve(outbox, request, id);
+        result["id"] = id;
+        await File.WriteAllTextAsync(Path.Combine(outbox, $"{id}.result.json"), result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        var done = Path.Combine(outbox, "done");
+        Directory.CreateDirectory(done);
+        foreach (var f in Directory.EnumerateFiles(outbox, id + ".*"))
+            if (!f.EndsWith(".result.json"))
+                File.Move(f, Path.Combine(done, Path.GetFileName(f)), overwrite: true);
+    }
+
+    // One request, from the outbox or from the tray menu; the outcome is reported, never thrown.
+    public async Task<JsonObject> Serve(string outbox, JsonNode request, string id)
+    {
         var kind = request["kind"]?.ToString() ?? "upload";
         Console.WriteLine($"[{id}] {kind}");
-        JsonObject result;
+        await Gate.WaitAsync();
+        TrayState.Started(kind);
+        JsonObject result = new() { ["ok"] = false, ["message"] = "" };
         try
         {
             result = kind switch
@@ -953,13 +1006,12 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             Notify?.Invoke(false, message);
             result = new JsonObject { ["ok"] = false, ["message"] = message };
         }
-        result["id"] = id;
-        await File.WriteAllTextAsync(Path.Combine(outbox, $"{id}.result.json"), result.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        var done = Path.Combine(outbox, "done");
-        Directory.CreateDirectory(done);
-        foreach (var f in Directory.EnumerateFiles(outbox, id + ".*"))
-            if (!f.EndsWith(".result.json"))
-                File.Move(f, Path.Combine(done, Path.GetFileName(f)), overwrite: true);
+        finally
+        {
+            TrayState.Ended(result["ok"]?.GetValue<bool>() == true, result["message"]?.ToString() ?? "");
+            Gate.Release();
+        }
+        return result;
     }
 
     async Task<JsonObject> Upload(string outbox, JsonNode request)
@@ -981,7 +1033,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             await progress.Start("upload", entries, edges);
             return await UploadTop(outbox, request, design, work);
         }
-        catch
+        catch (Exception e) when (e is not CancelledInBrowser)
         {
             await progress.FailCurrent();
             throw;
@@ -1034,6 +1086,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         // an assembly's components before its main file -- and the copy uploaded in its place
         // points at them under their EasyPDM names.
         var (toUpload, bom, linkedCount) = await PrepareAssembly(design, work, new HashSet<string>(StringComparer.Ordinal), outbox);
+        await StopIfCancelled();
         await progress.Mark(design, "active");
         var step = request["step"]?.ToString() is { Length: > 0 } s ? Path.Combine(outbox, s) : null;
         var comment = request["comment"]?.ToString();
@@ -1253,6 +1306,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         itemId ??= LinkStore.Get(file);
 
         var (toUpload, bom, _) = await PrepareAssembly(file, work, chain, outbox);
+        await StopIfCancelled();
         await progress.Mark(file, "active");
 
         var existing = itemId is not null;
@@ -1379,6 +1433,9 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         api = apiFactory();
         // Before the browser, so a folder that has gone is said before an item is picked for nothing.
         var folder = Downloads.Folder();
+        // No transfer panel until the item is chosen, so nothing of this run to cancel yet; the
+        // previous run's panel must not answer for it.
+        progress = Progress.None;
         var picked = await ChooseInBrowser("", mode: "download");
         var itemId = picked["itemId"]!.ToString();
         Directory.CreateDirectory(folder);
@@ -1402,7 +1459,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
                 ["message"] = openError is null ? $"opened {Path.GetFileName(target)}{parts} in SolidCraft" : $"saved {target}{parts}; {openError}",
             };
         }
-        catch
+        catch (Exception e) when (e is not CancelledInBrowser)
         {
             await progress.FailCurrent();
             throw;
@@ -1439,6 +1496,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             await progress.Mark(itemId, "skipped");  // no SolidCraft design to fetch
             return null;
         }
+        await StopIfCancelled();
         await progress.Mark(itemId, "active");
         var rev = item["revisionNumber"]?.GetValue<int>();
         var current = designs.FirstOrDefault(a => a?["revisionNumber"]?.GetValue<int?>() == rev) ?? designs.Last();
@@ -1532,6 +1590,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         {
             var (code, data) = await api.GetRaw($"/create-tickets/{ticket}");
             if (code == HttpStatusCode.OK && data?["itemId"] is not null) return data;
+            await StopIfCancelled();
             await Task.Delay(1000);
         }
         throw new CompanionException("nobody chose the item in the browser within 10 minutes");
@@ -1608,13 +1667,26 @@ static class Setup
         return 0;
     }
 
-    // Starts `easypdm-companion watch` at login: a desktop entry in ~/.config/autostart on Linux,
-    // a .cmd in the Startup folder on Windows. --off removes it.
+    // Starts the tray icon at login: a desktop entry in ~/.config/autostart on Linux, the user's Run
+    // key on Windows. --off removes it. (Before the icon it started `watch --background`.)
+    public static bool AutostartOn
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows()) return File.Exists(AutostartFile);
+            using var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            return run?.GetValue("EasyPDM companion") is not null;
+        }
+    }
+
+    static string AutostartFile => Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x
+        ? x : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "autostart", "easypdm-companion.desktop");
+
     public static int Autostart(Options o)
     {
         var exe = Environment.ProcessPath ?? throw new CompanionException("cannot tell where this program is");
         var dll = Path.Combine(AppContext.BaseDirectory, "easypdm-companion.dll");
-        var command = (Path.GetFileNameWithoutExtension(exe) is "dotnet" ? $"\"{exe}\" \"{dll}\" watch" : $"\"{exe}\" watch") + " --background";
+        var command = Path.GetFileNameWithoutExtension(exe) is "dotnet" ? $"\"{exe}\" \"{dll}\" tray" : $"\"{exe}\" tray";
         if (OperatingSystem.IsWindows())
         {
             // The per-user Run key starts the program directly, without a .cmd window; in the
@@ -1628,13 +1700,11 @@ static class Setup
             else
             {
                 run.SetValue("EasyPDM companion", command);
-                Console.WriteLine("`easypdm-companion watch` starts in the background when you log in.");
+                Console.WriteLine("The EasyPDM companion's tray icon starts when you log in.");
             }
             return 0;
         }
-        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x
-            ? x : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
-        var file = Path.Combine(config, "autostart", "easypdm-companion.desktop");
+        var file = AutostartFile;
         var content = $"[Desktop Entry]\nType=Application\nName=EasyPDM companion\nComment=Uploads and downloads for CAD programs\nExec={command}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n";
         if (o.Values.ContainsKey("off"))
         {
@@ -1644,7 +1714,7 @@ static class Setup
         }
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, content);
-        Console.WriteLine($"`easypdm-companion watch` starts in the background when you log in ({file}).");
+        Console.WriteLine($"The EasyPDM companion's tray icon starts when you log in ({file}).");
         return 0;
     }
 }

@@ -29,7 +29,7 @@ Get the companion zip for Windows or Linux from the
    plugin with this computer's outbox folder filled in.
 3. In SolidCraft: **Preferences → Plugins → Install plugin…**, pick that zip, allow **Reading and
    writing files** and choose `Documents/EasyPDM/outbox`.
-4. `easypdm-companion autostart`, so `watch` runs whenever you are logged in.
+4. `easypdm-companion autostart`, so its icon sits in the system tray whenever you are logged in.
 5. To have downloads open by themselves: **Preferences → Assistant → Let AI agents connect**.
 
 Step by step: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Installation).

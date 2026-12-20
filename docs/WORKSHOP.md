@@ -29,7 +29,7 @@ SolidCraft plugins have no network access, so this plugin never talks to the ser
    plugin with this computer's outbox folder already filled in.
 4. In SolidCraft: **Preferences → Plugins → Install plugin…**, pick that zip, tick **Reading and
    writing files** and choose `Documents/EasyPDM/outbox` for **outbox**.
-5. `./easypdm-companion autostart` — the companion starts with your session from now on.
+5. `./easypdm-companion autostart` — the companion's icon sits in the system tray from your next login; start it now with `./easypdm-companion`.
 6. To have downloads open by themselves: **Preferences → Assistant → Let AI agents connect**.
 
 Installing straight from the Workshop gives you the same plugin without the outbox folder filled

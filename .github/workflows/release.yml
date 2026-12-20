@@ -44,7 +44,7 @@ jobs:
           mkdir -p out
           for rid in win-x64 linux-x64; do
             dotnet publish companion -c Release -r "$rid" --self-contained true \
-              -p:PublishSingleFile=true -p:DebugType=none -o "build/$rid"
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "build/$rid"
             cp plugin/easypdm.zip "build/$rid/easypdm-solidcraft-plugin.zip"
             cp companion/README.md LICENSE "build/$rid/"
             (cd "build/$rid" && zip -q -r "../../out/EasyPDM_SolidCraft_Companion_${rid}_v${VERSION}.zip" .)

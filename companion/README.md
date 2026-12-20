@@ -7,8 +7,9 @@ whose plugins have no network access.
 ```
 easypdm-companion login --server http://host:port   approve the sign-in in the browser
 easypdm-companion setup-solidcraft --plugin easypdm-solidcraft-plugin.zip
-easypdm-companion autostart                          start `watch --background` when you log in
-easypdm-companion watch                              process what the SolidCraft plugin sends
+easypdm-companion                                    the icon in the system tray (serves the outbox like `watch`)
+easypdm-companion autostart [--off]                  the tray icon when you log in
+easypdm-companion watch                              process what the SolidCraft plugin sends, in a terminal
 easypdm-companion status | logout | process | download
 ```
 
@@ -17,10 +18,13 @@ easypdm-companion status | logout | process | download
   its own macro token (client "EasyPDM companion"), listed and revocable in Settings → Users.
   `--password` signs in with the password instead. The token is kept in
   `~/.config/EasyPDM/companion.json` (`%APPDATA%\EasyPDM` on Windows), readable only by you.
-- **In the background** (`watch --background`, what `autostart` sets up — the per-user Run key on
-  Windows, `~/.config/autostart` on Linux): no console window; the output goes to
+- **In the system tray** (the program without a command, what `autostart` sets up — the per-user
+  Run key on Windows, `~/.config/autostart` on Linux): an icon whose menu shows what the
+  companion is doing and how the last request ended, with Download, Folder…, Log in / Log out,
+  Start with the computer, Show the log and Quit. The output goes to
   `%LOCALAPPDATA%\EasyPDM\companion.log` (`~/.local/state/EasyPDM/companion.log`), started afresh
-  each time, and every outcome — uploaded, or why not — appears as a desktop notification.
+  each time, and every outcome — uploaded, or why not — appears as a desktop notification. One
+  program serves the outbox at a time: a second one (another icon, or `watch`) says so and stops.
 - **Outbox**: `Documents/EasyPDM/outbox` (the language-specific Documents folder; the SolidCraft
   Flatpak sees only that folder). Each request is processed once; its files then move to
   `outbox/done` and its outcome is written as `<id>.result.json`.

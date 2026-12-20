@@ -6,6 +6,10 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+- **The companion lives in the system tray.** Started without a command (a double click, or at login after `easypdm-companion autostart`), it shows an icon whose menu says what it is doing and how the last upload or download ended, with Download, Folder…, Log in / Log out, Start with the computer, Show the log and Quit; closing a terminal no longer stops it. Run `autostart` again once to switch from the old `watch --background` entry. `watch` in a terminal still works, and only one of them serves the outbox at a time.
+- **Cancel in the browser stops the transfer.** The Cancel button of EasyPDM's transfer panel now stops an upload or download before the next file, and while the item is being chosen in the browser; what was already sent stays.
+
 ## [26.12.18]
 
 **In short:** a Report a problem command for the open design.
