@@ -32,4 +32,5 @@ jobs:
           N=$(grep -oP '(?<=<Version>)[^<]+' companion/EasyPDM.Companion.csproj)
           W=$(python3 -c "import json; print(json.load(open('solidcraft-workshop.json'))['version'])")
           echo "plugin.json $P, Cargo.toml $C, companion $N"
-          [ "$P" = "$C" ] && [ "$P" = "$N" ] && [ "$P" = "$W" ] || { echo "::error::Versions differ"; exit 1; }
+          # Cargo takes no fourth number (release.yml says more).
+          [ "$(cut -d. -f1-3 <<< "$P")" = "$C" ] && [ "$P" = "$N" ] && [ "$P" = "$W" ] || { echo "::error::Versions differ"; exit 1; }
