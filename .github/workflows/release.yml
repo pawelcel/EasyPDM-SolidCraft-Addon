@@ -18,12 +18,17 @@ jobs:
       - name: Version matches the plugin and the companion
         run: |
           TAG="${GITHUB_REF_NAME#v}"
+          # Cargo takes three numbers only: a second release of a day (26.12.8.1) is 26.12.8 there.
+          CARGO=$(grep -oP '^version = "\K[^"]+' plugin/Cargo.toml)
+          if [ "$CARGO" != "$(cut -d. -f1-3 <<< "$TAG")" ]; then
+            echo "::error::Tag says $TAG but plugin/Cargo.toml says $CARGO. Update it, commit and tag again."
+            exit 1
+          fi
           for v in "$(python3 -c "import json; print(json.load(open('plugin/plugin.json'))['version'])")" \
-                   "$(grep -oP '^version = "\K[^"]+' plugin/Cargo.toml)" \
                    "$(grep -oP '(?<=<Version>)[^<]+' companion/EasyPDM.Companion.csproj)" \
                    "$(python3 -c "import json; print(json.load(open('solidcraft-workshop.json'))['version'])")"; do
             if [ "$TAG" != "$v" ]; then
-              echo "::error::Tag says $TAG but a version file says $v. Update plugin/plugin.json, plugin/Cargo.toml, companion/EasyPDM.Companion.csproj and solidcraft-workshop.json, commit and tag again."
+              echo "::error::Tag says $TAG but a version file says $v. Update plugin/plugin.json, companion/EasyPDM.Companion.csproj and solidcraft-workshop.json, commit and tag again."
               exit 1
             fi
           done

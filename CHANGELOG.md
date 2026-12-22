@@ -6,6 +6,12 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.22.1]
+
+**In short:** downloading an item again no longer loses changes you made to its design. Updating is recommended for everyone who downloads designs with the companion.
+
+Update: quit the companion (Quit in its icon's menu), unpack the new companion zip over the old one and start it again. The plugin has not changed: there is nothing to reinstall in SolidCraft. The EasyPDM server stays as it is.
+
 ### Fixed
 - **Download keeps your changes.** Downloading an item again replaced a design you had changed since, without a word, and removed the `.bak` SolidCraft had made of it. A changed design is now kept beside the downloaded one as `… (mine date time).sc`, and the message says so; your `.bak` stays. The first download after this update keeps such a copy also of designs you did not change, because older versions did not note what they had downloaded.
 
