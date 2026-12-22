@@ -18,9 +18,13 @@ jobs:
       - name: Version matches the plugin and the companion
         run: |
           TAG="${GITHUB_REF_NAME#v}"
-          # Cargo takes three numbers only: a second release of a day (26.12.8.1) is 26.12.8 there.
+          # The SolidCraft Workshop and Cargo take three numbers only: a second release of a day takes the next date.
+          if ! [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag says $TAG, but the SolidCraft Workshop takes three numbers only."
+            exit 1
+          fi
           CARGO=$(grep -oP '^version = "\K[^"]+' plugin/Cargo.toml)
-          if [ "$CARGO" != "$(cut -d. -f1-3 <<< "$TAG")" ]; then
+          if [ "$CARGO" != "$TAG" ]; then
             echo "::error::Tag says $TAG but plugin/Cargo.toml says $CARGO. Update it, commit and tag again."
             exit 1
           fi
