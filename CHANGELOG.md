@@ -6,6 +6,12 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.22]
+
+**In short:** on Windows, the companion in the background (the tray icon, or autostart) runs SolidCraft properly again.
+
+Update: quit the companion (Quit in its icon's menu), unpack the new companion zip over the old one and start it again. The plugin has not changed: there is nothing to reinstall in SolidCraft. Linux is not affected.
+
 ### Fixed
 - **Previews and uploads from the background on Windows.** Started at login (the tray icon, or `watch --background` before it), the companion could not start `solidcraft-cli` properly: it failed with "The request is not supported (os error 50)", so new items came without their 3D view and uploads to a linked item failed with "SolidCraft could not read …". It now gives `solidcraft-cli` streams and a hidden console of its own, as it has in a console window. ([#1](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/1))
 
