@@ -731,9 +731,17 @@ sealed partial class SolidCraftCli(string? configured)
     async Task<(int code, string stdout)> Run(bool quietFailure, params string[] args)
     {
         var cmd = Command()!;
-        var psi = new ProcessStartInfo(cmd[0]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        // All three streams are pipes and the program gets a console of its own, hidden. In the
+        // background (the tray icon, `watch --background`) this program has let go of its console
+        // on Windows, and a solidcraft-cli started with that console's stale input could not start
+        // solidcraft.exe in turn: "The request is not supported (os error 50)", issue #1.
+        var psi = new ProcessStartInfo(cmd[0])
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+        };
         foreach (var a in cmd.Skip(1).Concat(args)) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new CompanionException("could not start solidcraft-cli");
+        p.StandardInput.Close();
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
         await p.WaitForExitAsync();

@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Fixed
+- **Previews and uploads from the background on Windows.** Started at login (the tray icon, or `watch --background` before it), the companion could not start `solidcraft-cli` properly: it failed with "The request is not supported (os error 50)", so new items came without their 3D view and uploads to a linked item failed with "SolidCraft could not read …". It now gives `solidcraft-cli` streams and a hidden console of its own, as it has in a console window. ([#1](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/1))
+
 ## [26.12.20]
 
 **In short:** the companion gets an icon in the system tray, and Cancel in the browser stops a transfer.
