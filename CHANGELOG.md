@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Fixed
+- **Download keeps your changes.** Downloading an item again replaced a design you had changed since, without a word, and removed the `.bak` SolidCraft had made of it. A changed design is now kept beside the downloaded one as `… (mine date time).sc`, and the message says so; your `.bak` stays. The first download after this update keeps such a copy also of designs you did not change, because older versions did not note what they had downloaded.
+
 ## [26.12.22]
 
 **In short:** on Windows, the companion in the background (the tray icon, or autostart) runs SolidCraft properly again.

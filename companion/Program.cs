@@ -300,7 +300,7 @@ sealed class Config
     // null means Documents/EasyPDM/designs.
     public string? DownloadFolder { get; set; }
 
-    static string Dir => OperatingSystem.IsWindows()
+    public static string Dir => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyPDM")
         : Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x
             ? x : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "EasyPDM");
@@ -315,6 +315,37 @@ sealed class Config
         File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(FilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+}
+
+// What Download left in each file it wrote, so that the next one can tell a design somebody has
+// worked on since from one it may simply replace.
+static class KnownFiles
+{
+    static string FilePath => Path.Combine(Config.Dir, "solidcraft-files.json");
+
+    static Dictionary<string, string> Load()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)) ?? new(); }
+        catch { return new(); }
+    }
+
+    public static void Remember(string file)
+    {
+        var all = Load();
+        all[Path.GetFullPath(file)] = Hash(file);
+        Directory.CreateDirectory(Config.Dir);
+        File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(FilePath + ".new", FilePath, overwrite: true);
+    }
+
+    // A file nothing is known about counts as changed: keeping one copy too many costs nothing.
+    public static bool ChangedSince(string file) => Load().GetValueOrDefault(Path.GetFullPath(file)) != Hash(file);
+
+    static string Hash(string file)
+    {
+        using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f));
     }
 }
 
@@ -766,12 +797,28 @@ sealed partial class SolidCraftCli(string? configured)
             var args = design is null ? new[] { "run", script, "--results" }
                 : save ? new[] { "run", script, "--in", design, "--save", design, "--quiet" }
                 : new[] { "run", script, "--in", design, "--results" };
-            var (code, stdout) = await Run(quietFailure, args);
+            var (code, stdout) = save && design is not null ? await KeepingBackup(design, () => Run(quietFailure, args)) : await Run(quietFailure, args);
             if (code != 0) return null;
-            if (save && design is not null && File.Exists(design + ".bak")) File.Delete(design + ".bak");
             return save ? [] : JsonNode.Parse(stdout)?.AsArray();
         }
         finally { File.Delete(script); }
+    }
+
+    // Saving over a design makes SolidCraft keep the previous file as .bak. The companion's own
+    // saves change only links and the title block, so their backup is noise in the person's
+    // folder -- but a .bak that was there before is the person's, made by their own save, and
+    // stays as it was.
+    static async Task<T> KeepingBackup<T>(string design, Func<Task<T>> save)
+    {
+        var backup = design + ".bak";
+        var theirs = backup + ".easypdm";
+        if (File.Exists(backup)) File.Move(backup, theirs, overwrite: true);
+        try { return await save(); }
+        finally
+        {
+            if (File.Exists(theirs)) File.Move(theirs, backup, overwrite: true);
+            else if (File.Exists(backup)) File.Delete(backup);
+        }
     }
 
     static JsonObject Step(string command, JsonObject? args = null) =>
@@ -844,10 +891,7 @@ sealed partial class SolidCraftCli(string? configured)
         }).ToJsonString());
         try
         {
-            var (code, _) = await Run("run", script, "--in", design, "--save", design, "--quiet");
-            // Saving over a design makes SolidCraft keep the previous file as .bak; this save is
-            // ours and changes only the link, so the backup is noise in the user's folder.
-            if (code == 0 && File.Exists(design + ".bak")) File.Delete(design + ".bak");
+            var (code, _) = await KeepingBackup(design, () => Run("run", script, "--in", design, "--save", design, "--quiet"));
             return code == 0;
         }
         catch (Exception e) { Console.Error.WriteLine($"  link not written into the design: {e.Message}"); return false; }
@@ -1457,14 +1501,16 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             await ScanItems(itemId, entries, new HashSet<string>(StringComparer.Ordinal));
             await progress.Start("download", entries);
             var downloaded = new Dictionary<string, string>();
+            _kept.Clear();
             var (target, record, revision) = await DownloadItem(itemId, folder, downloaded)
                 ?? throw new CompanionException("the item has no SolidCraft design (.sc) to download");
             var openError = await SolidCraftApp.Open(target);
             var parts = downloaded.Count > 1 ? $" with {downloaded.Count - 1} linked design(s)" : "";
+            var kept = _kept.Count > 0 ? "; changed here since the last download, kept beside as " + string.Join(", ", _kept) : "";
             return new JsonObject
             {
                 ["ok"] = true, ["itemId"] = itemId, ["recordName"] = record, ["revision"] = revision, ["path"] = target,
-                ["message"] = openError is null ? $"opened {Path.GetFileName(target)}{parts} in SolidCraft" : $"saved {target}{parts}; {openError}",
+                ["message"] = openError is null ? $"opened {Path.GetFileName(target)}{parts} in SolidCraft{kept}" : $"saved {target}{parts}; {openError}{kept}",
             };
         }
         catch (Exception e) when (e is not CancelledInBrowser)
@@ -1477,6 +1523,28 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             await progress.Finish();
             try { if (Directory.Exists(cli.ScriptDir)) Directory.Delete(cli.ScriptDir, recursive: true); } catch { }
         }
+    }
+
+    // The designs of this download that were worked on since the last one, under their new names.
+    readonly List<string> _kept = [];
+
+    // Puts the server's design at `target`. A design there that is not as the last download left
+    // it holds somebody's work, uploaded or not, and is kept beside under a name that says so.
+    async Task FetchDesign(string attachmentId, string target)
+    {
+        var fresh = target + ".download";
+        try
+        {
+            await api.DownloadTo($"/attachments/{attachmentId}/file", fresh);
+            if (File.Exists(target) && KnownFiles.ChangedSince(target))
+            {
+                var mine = $"{Path.GetFileNameWithoutExtension(target)} (mine {DateTime.Now:yyyy-MM-dd HH.mm.ss}).sc";
+                File.Move(target, Path.Combine(Path.GetDirectoryName(target)!, mine));
+                _kept.Add(mine);
+            }
+            File.Move(fresh, target, overwrite: true);
+        }
+        finally { File.Delete(fresh); }
     }
 
     async Task ScanItems(string itemId, List<(string, string)> entries, HashSet<string> seen)
@@ -1509,7 +1577,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var rev = item["revisionNumber"]?.GetValue<int>();
         var current = designs.FirstOrDefault(a => a?["revisionNumber"]?.GetValue<int?>() == rev) ?? designs.Last();
         var target = Path.Combine(folder, Path.GetFileName(current!["fileName"]!.ToString()));
-        await api.DownloadTo($"/attachments/{current["id"]}/file", target);
+        await FetchDesign(current["id"]!.ToString(), target);
         downloaded[itemId] = target;
         var record = item["recordName"]?.ToString() ?? "";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
@@ -1543,6 +1611,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         // As the other add-ons refresh their sheets on download: an approval given since the
         // upload reaches the drawing the next time it is opened.
         await FillDrawings(itemId, target);
+        KnownFiles.Remember(target);
         await progress.Mark(itemId, "done");
         return (target, record, revision);
     }
