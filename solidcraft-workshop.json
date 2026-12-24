@@ -3,7 +3,7 @@
   "id": "easypdm",
   "name": "EasyPDM",
   "kind": "plugin",
-  "version": "26.12.23",
+  "version": "26.12.24",
   "licence": "MIT",
   "min_app_version": "0.60.0",
   "summary": "Upload designs to a self-hosted EasyPDM server and download them back, with their linked parts. Needs the EasyPDM companion.",
