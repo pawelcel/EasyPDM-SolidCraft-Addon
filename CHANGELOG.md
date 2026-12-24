@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Fixed
+- **The material reaches EasyPDM** ([#2](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/2)). The "Material" design property was sent to the companion, which did not pass it on. It now fills the Material field of the new item's form and is saved on an item that already exists; a material EasyPDM does not know yet is added to its list. When the property is empty, the material of the bodies is used, provided they all have the same one; it only fills an empty field, so a grade chosen in EasyPDM is never replaced by a general "Steel". Assemblies have no material, as in EasyPDM.
+
 ## [26.12.23]
 
 **In short:** downloading an item again no longer loses changes you made to its design. Updating is recommended for everyone who downloads designs with the companion.
