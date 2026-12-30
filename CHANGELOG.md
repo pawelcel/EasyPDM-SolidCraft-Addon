@@ -6,6 +6,12 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.30]
+
+**In short:** the material in EasyPDM follows SolidCraft on every upload until the item is released.
+
+Update: quit the companion (Quit in its icon's menu), unpack the new companion zip over the old one and start it again. The plugin has not changed: there is nothing to reinstall in SolidCraft. The EasyPDM server stays as it is. Tried with SolidCraft 0.78.0.
+
 ### Changed
 - **The material follows SolidCraft while the item is in progress** ([#3](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/3)). Every upload now sets the item's material to the design's, as it always did with the mass and as the SolidWorks and FreeCAD add-ons do. Before, the bodies' material only filled an empty field, so a part changed to copper had a copper mass and an ABS material. A material picked in EasyPDM is replaced as well; a design without a material leaves the field alone, and a released item keeps its material until a new revision is started.
 
