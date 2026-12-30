@@ -47,6 +47,11 @@ Step by step: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addo
 
 ## Tested
 
+- **SolidCraft 0.78.0**, Flatpak on Linux (2026-12-30), without its window, against a test server:
+  Upload of new and existing items, an assembly with its BOM, Download, a drawing with EasyPDM's
+  title block, `plugin.check`; the material of the bodies on a new item, after a change, over one
+  picked by hand, on a released item and in its next revision. The plugin's buttons in the window
+  were not tried on this version.
 - **SolidCraft 0.66.0**, Flatpak on Linux (2026-12-17), in its window against a test server: the
   plugin's buttons on the Model ribbon; the drawing templates written by the companion; a drawing
   uploaded to a released item with a comment (revision B, its title block and PDF with the people

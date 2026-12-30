@@ -30,7 +30,8 @@ easypdm-companion status | logout | process | download
   `outbox/done` and its outcome is written as `<id>.result.json`.
 - **Uploads** follow the FreeCAD add-on and the SolidWorks macros: linked designs go to their item, new
   ones are created or picked in the browser through the macros' ticket flow, a released item
-  gets a new revision only with a comment. The preview and the mass come from `solidcraft-cli`
+  gets a new revision only with a comment. The material of a part follows the design on every
+  upload while its item is in progress. The preview, the mass and the material of the bodies come from `solidcraft-cli`
   (the Flatpak on Linux, `Program Files\SolidCraft` on Windows; `--solidcraft-cli PATH` to
   override).
 - **Downloads** go to `Documents/EasyPDM/designs`, or to the folder chosen once with the plugin's
