@@ -6,6 +6,12 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+## [26.12.31]
+
+**In short:** Download no longer takes another `.sc` attachment for the item's own design.
+
+Update: quit the companion (Quit in its icon's menu), unpack the new companion zip over the old one and start it again. The plugin has not changed: there is nothing to reinstall in SolidCraft. The EasyPDM server stays as it is.
+
 ### Fixed
 - **Download takes the item's CAD file.** An ordinary attachment of the same revision, if it was a `.sc` file too, could be fetched instead of the item's own design. It is now taken only when the item has no CAD file. Of two CAD files of one revision, the newer one is fetched.
 
