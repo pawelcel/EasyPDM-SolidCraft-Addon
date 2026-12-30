@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Changed
+- **The material follows SolidCraft while the item is in progress** ([#3](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/3)). Every upload now sets the item's material to the design's, as it always did with the mass and as the SolidWorks and FreeCAD add-ons do. Before, the bodies' material only filled an empty field, so a part changed to copper had a copper mass and an ABS material. A material picked in EasyPDM is replaced as well; a design without a material leaves the field alone, and a released item keeps its material until a new revision is started.
+
 ### Fixed
 - **The bodies' material when one body has none** ([#3](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/3)). With the "Material" property empty, the material comes from the bodies, but a body without a material, such as a tool body kept after a cut, counted as a second material and the item got none. Such bodies are now passed over. When the bodies have several materials the field still stays empty, and the companion's log names them.
 

@@ -1140,27 +1140,26 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     }
 
     // The item's material: the "Material" design property, else what the bodies are made of.
-    async Task<(string? Name, bool FromProperty)> MaterialOf(string design, JsonNode? props, bool assembly)
+    async Task<string?> MaterialOf(string design, JsonNode? props, bool assembly)
     {
-        if (assembly) return (null, false);  // as in EasyPDM, only a part has a material
-        if (props?["material"]?.ToString().Trim() is { Length: > 0 } typed) return (typed, true);
-        return (await cli.BodyMaterial(design), false);
+        if (assembly) return null;  // as in EasyPDM, only a part has a material
+        if (props?["material"]?.ToString().Trim() is { Length: > 0 } typed) return typed;
+        return await cli.BodyMaterial(design);
     }
 
-    // Written like the SolidWorks macro does it; the server adds a material it does not know to
-    // its list. The property was typed for this purpose and wins. The bodies' material only fills
-    // an empty field: it is often a general one ("Steel") and must not replace the exact grade
-    // somebody chose in EasyPDM.
-    async Task SetMaterial(string itemId, (string? Name, bool FromProperty) material)
+    // As the SolidWorks and FreeCAD add-ons do it: while the item is in progress its material is
+    // the CAD's, like its mass, on every upload; a released item keeps the one it was released
+    // with. A design without a material leaves the field as it is. The server adds a material it
+    // does not know to its list.
+    async Task SetMaterial(string itemId, string? material)
     {
-        if (material.Name is null) return;
+        if (material is null) return;
         try
         {
             var item = await api.Get($"/items/{itemId}");
-            if (item?["itemType"]?.ToString() != "part") return;
-            var current = item["properties"]?["material"]?.ToString().Trim() ?? "";
-            if (current == material.Name || (current.Length > 0 && !material.FromProperty)) return;
-            await api.Send(HttpMethod.Patch, $"/items/{itemId}/properties", new Dictionary<string, string> { ["material"] = material.Name });
+            if (item?["itemType"]?.ToString() != "part" || item["status"]?.ToString() != "w_pracy") return;
+            if (item["properties"]?["material"]?.ToString().Trim() == material) return;
+            await api.Send(HttpMethod.Patch, $"/items/{itemId}/properties", new Dictionary<string, string> { ["material"] = material });
         }
         catch (CompanionException e) { Console.Error.WriteLine($"  material not saved: {e.Message}"); }
     }
@@ -1207,7 +1206,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         {
             // A design that links others is an assembly: say so, as the macros do, so the form
             // proposes the right kind instead of Part.
-            var ticket = await ChooseInBrowser(name, itemType: linkedCount > 0 ? "assembly" : "part", material: material.Name);
+            var ticket = await ChooseInBrowser(name, itemType: linkedCount > 0 ? "assembly" : "part", material: material);
             itemId = ticket["itemId"]!.ToString();
             existing = ticket["existing"]?.GetValue<bool>() ?? false;
             exportStep = ticket["exportStep"]?.GetValue<bool?>() ?? true;
@@ -1416,7 +1415,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         {
             var name = props?["description"]?.ToString() is { Length: > 0 } d ? d
                 : props?["part_number"]?.ToString() is { Length: > 0 } pn ? pn : Path.GetFileNameWithoutExtension(file);
-            var ticket = await ChooseInBrowser(name, component: true, itemType: bom.Count > 0 ? "assembly" : "part", material: material.Name);
+            var ticket = await ChooseInBrowser(name, component: true, itemType: bom.Count > 0 ? "assembly" : "part", material: material);
             itemId = ticket["itemId"]!.ToString();
             existing = ticket["existing"]?.GetValue<bool>() ?? false;
             exportStep = ticket["exportStep"]?.GetValue<bool?>() ?? true;
