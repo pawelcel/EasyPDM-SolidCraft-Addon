@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Fixed
+- **The bodies' material when one body has none** ([#3](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/issues/3)). With the "Material" property empty, the material comes from the bodies, but a body without a material, such as a tool body kept after a cut, counted as a second material and the item got none. Such bodies are now passed over. When the bodies have several materials the field still stays empty, and the companion's log names them.
+
 ## [26.12.24]
 
 **In short:** the material of a SolidCraft part now reaches its item in EasyPDM.

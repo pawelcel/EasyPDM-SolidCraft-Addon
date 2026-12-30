@@ -863,7 +863,9 @@ sealed partial class SolidCraftCli(string? configured)
 
     // The material of the bodies, when they all have the same one: the one picked from SolidCraft's
     // library, which is not the "Material" design property. "Default" is SolidCraft's word for
-    // none, and a design of several materials has no single one to give the item.
+    // none: a body without a material, such as a tool body kept after a cut, says nothing about
+    // the others and is passed over. A design of several materials has no single one to give the
+    // item; the log says so, as the field then stays empty without another reason to be seen.
     public async Task<string?> BodyMaterial(string design)
     {
         try
@@ -871,8 +873,10 @@ sealed partial class SolidCraftCli(string? configured)
             var (code, json) = await Run("eval", design);
             if (code != 0) return null;
             var names = (JsonNode.Parse(json)?["bodies"]?.AsArray() ?? [])
-                .Select(b => b?["material"]?.ToString().Trim() ?? "").Distinct(StringComparer.Ordinal).ToList();
-            return names is [{ Length: > 0 } only] && only != "Default" ? only : null;
+                .Select(b => b?["material"]?.ToString().Trim() ?? "").Where(m => m.Length > 0 && m != "Default")
+                .Distinct(StringComparer.Ordinal).ToList();
+            if (names.Count > 1) Console.WriteLine($"  material not taken from the bodies: they have several ({string.Join(", ", names)})");
+            return names is [var only] ? only : null;
         }
         catch (Exception e) { Console.Error.WriteLine($"  material not read: {e.Message}"); return null; }
     }
