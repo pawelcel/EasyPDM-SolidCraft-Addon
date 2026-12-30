@@ -6,6 +6,9 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Fixed
+- **Download takes the item's CAD file.** An ordinary attachment of the same revision, if it was a `.sc` file too, could be fetched instead of the item's own design. It is now taken only when the item has no CAD file. Of two CAD files of one revision, the newer one is fetched.
+
 ## [26.12.30]
 
 **In short:** the material in EasyPDM follows SolidCraft on every upload until the item is released.

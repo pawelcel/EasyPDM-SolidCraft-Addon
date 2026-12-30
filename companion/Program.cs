@@ -1614,8 +1614,10 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         if (downloaded.TryGetValue(itemId, out var already)) return (already, "", "");
         var item = await ItemAsync(itemId!);
         var atts = (await api.Get($"/items/{itemId}/attachments"))?.AsArray() ?? [];
-        var designs = atts.Where(a => a?["role"]?.ToString() is null or "cad"
-                && (a?["fileName"]?.ToString() ?? "").EndsWith(".sc", StringComparison.OrdinalIgnoreCase)).ToList();
+        var files = atts.Where(a => (a?["fileName"]?.ToString() ?? "").EndsWith(".sc", StringComparison.OrdinalIgnoreCase)).ToList();
+        // The item's CAD file; an ordinary attachment only when it has none (files from before roles).
+        var designs = files.Where(a => a?["role"]?.ToString() == "cad").ToList();
+        if (designs.Count == 0) designs = files.Where(a => a?["role"] is null).ToList();
         if (designs.Count == 0)
         {
             await progress.Mark(itemId, "skipped");  // no SolidCraft design to fetch
@@ -1624,7 +1626,8 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         await StopIfCancelled();
         await progress.Mark(itemId, "active");
         var rev = item["revisionNumber"]?.GetValue<int>();
-        var current = designs.FirstOrDefault(a => a?["revisionNumber"]?.GetValue<int?>() == rev) ?? designs.Last();
+        // Oldest first, so the last one is the current file, as the server sees it.
+        var current = designs.LastOrDefault(a => a?["revisionNumber"]?.GetValue<int?>() == rev) ?? designs.Last();
         var target = Path.Combine(folder, Path.GetFileName(current!["fileName"]!.ToString()));
         await FetchDesign(current["id"]!.ToString(), target);
         downloaded[itemId] = target;
