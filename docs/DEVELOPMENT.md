@@ -67,6 +67,8 @@ already shows the part number, legal owner and material from the same properties
 they are, and their drawing goes up as an unmarked PDF. Step by step:
 [Drawings](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Drawings) on the wiki.
 
+A design with a drawing, linked designs and no bodies of its own is a drawing (`OnlyDrawing`), when `/api/config` says `drawingItems` (EasyPDM 27.1.2). It is sent with the role `drawing`, to a drawing item or beside the model of a part or an assembly under "<record> drawing"; a drawing item is then linked to what it shows (`shown-items`), and a link whose revision was drawn from is marked checked. Several linked designs open the form with `itemType=assembly,drawing`, as the file could be either.
+
 ## Building the plugin
 
 ```bash

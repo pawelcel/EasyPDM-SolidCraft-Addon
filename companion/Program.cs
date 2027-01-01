@@ -924,6 +924,23 @@ sealed partial class SolidCraftCli(string? configured)
         catch (Exception e) { Console.Error.WriteLine($"  material not read: {e.Message}"); return null; }
     }
 
+    // Nothing but a drawing of other designs: it has a drawing and every body is in a linked component.
+    public async Task<bool> OnlyDrawing(string design)
+    {
+        var r = await RunScript(design, [Step("drawing.list"), Step("component.links"), Step("component.list", new JsonObject { ["compact"] = true })], save: false, quietFailure: true);
+        if (r is null || r[0]?["drawings"]?.AsArray() is not { Count: > 0 }) return false;
+        var linked = (r[1]?["links"]?.AsArray() ?? []).Select(l => l?["component"]?.ToString()).ToHashSet();
+        var all = (r[2]?["components"]?.AsArray() ?? []).ToDictionary(c => c!["id"]!.ToString(), c => c!);
+        bool Linked(JsonNode c)
+        {
+            for (var at = c; at is not null; at = all.GetValueOrDefault(at["parent"]?.ToString() ?? ""))
+                if (linked.Contains(at["id"]!.ToString())) return true;
+            return false;
+        }
+        static bool HasBodies(JsonNode c) => c["bodies"] is JsonArray names ? names.Count > 0 : c["bodies"]?.GetValue<double>() > 0;
+        return linked.Count > 0 && all.Values.All(c => !HasBodies(c) || Linked(c));
+    }
+
     public async Task<double?> MassKg(string design)
     {
         try
@@ -1138,6 +1155,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var work = Path.Combine(outbox, "work", request["id"]?.ToString() ?? Guid.NewGuid().ToString("N"));
         cli.ScriptDir = work;
         _inspected.Clear();
+        _currentHere.Clear();
         _candidate = null;
         var asCandidate = Config.Load().Candidate;
         progress = new Progress(api);
@@ -1314,6 +1332,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var comment = request["comment"]?.ToString();
         var props = request["properties"];
         var name = DesignName(request);
+        var onlyDrawing = bom.Count > 0 && await KnowsDrawings() && await cli.OnlyDrawing(design);
         var material = await MaterialOf(design, props, assembly: linkedCount > 0);
 
         // Which item: the design's own link; the link file an earlier upload of the same design
@@ -1327,17 +1346,23 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             itemId = JsonNode.Parse(await File.ReadAllTextAsync(linkFile))?["itemId"]?.ToString();
         var existing = itemId is not null;
         var exportStep = true;
+        // Sent before as the drawing of a part or an assembly: it goes there as one again.
+        var asDrawing = onlyDrawing && existing && (await Drawings(itemId!)).Count > 0;
         if (itemId is null)
         {
             // A design that links others is an assembly: say so, as the macros do, so the form
-            // proposes the right kind instead of Part.
-            var ticket = await ChooseInBrowser(name, itemType: linkedCount > 0 ? "assembly" : "part", material: material);
+            // proposes the right kind instead of Part. One that only draws another design is a
+            // drawing; of several designs it could as well be their assembly, so the form offers both.
+            var ticket = await ChooseInBrowser(name, itemType: onlyDrawing ? bom.Count == 1 ? "drawing" : "assembly,drawing" : linkedCount > 0 ? "assembly" : "part", material: material);
+            asDrawing = onlyDrawing && bom.Count == 1;
             itemId = ticket["itemId"]!.ToString();
             existing = ticket["existing"]?.GetValue<bool>() ?? false;
             exportStep = ticket["exportStep"]?.GetValue<bool?>() ?? true;
         }
 
         var item = await ItemAsync(itemId!);
+        // A part has no components, so a design that shows others can only be its drawing.
+        asDrawing |= IsDrawing(item) || onlyDrawing && item["itemType"]?.ToString() == "part";
         if (existing && (item["isLocked"]?.GetValue<bool>() ?? false))
         {
             var status = item["status"]?.ToString();
@@ -1352,17 +1377,27 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var record = item["recordName"]?.ToString() ?? $"{item["itemNumber"]}({item["name"]})";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
         var baseName = $"{Sanitize(record)}.{revision}";
-        var cadName = CadName(item, record, baseName);
+        // Beside a part or an assembly the drawing has a name of its own, so that it is not the model's.
+        if (asDrawing && !IsDrawing(item)) baseName = $"{Sanitize(record)}{DrawingSuffix}.{revision}";
+        var cadName = CadName(item, asDrawing && !IsDrawing(item) ? record + DrawingSuffix : record, baseName);
 
         var drawings = await FillDrawings(itemId!, toUpload);
-        await api.Upload(FilesOf(itemId!), toUpload, cadName, new Dictionary<string, string> { ["role"] = "cad" });
-        LastExchanged.Set(itemId!, KnownFiles.Hash(toUpload));
-        if (exportStep && step is not null && File.Exists(step))
+        await api.Upload(FilesOf(itemId!), toUpload, cadName, new Dictionary<string, string> { ["role"] = asDrawing ? "drawing" : "cad" });
+        if (!asDrawing || IsDrawing(item)) LastExchanged.Set(itemId!, KnownFiles.Hash(toUpload));
+        if (!asDrawing && exportStep && step is not null && File.Exists(step))
             await api.Upload(FilesOf(itemId!), step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
         await UploadDrawingPdf(itemId!, toUpload, drawings, Path.Combine(work, baseName + ".pdf"));
-        await SetMaterial(itemId!, material);
-        await UploadPreviewAndMass(itemId!, toUpload, baseName, Path.Combine(outbox, Path.GetFileNameWithoutExtension(design) + ".png"));
-        var bomNote = await SetBom(itemId!, bom);
+        var bomNote = "";
+        if (asDrawing)
+        {
+            if (IsDrawing(item)) await LinkShown(itemId!, bom.Keys);
+        }
+        else
+        {
+            await SetMaterial(itemId!, material);
+            await UploadPreviewAndMass(itemId!, toUpload, baseName, Path.Combine(outbox, Path.GetFileNameWithoutExtension(design) + ".png"));
+            bomNote = await SetBom(itemId!, bom);
+        }
 
         // The plugin reads this back into the design on its next upload (see the plugin's
         // link_file): the design learns which item it is without the user doing anything.
@@ -1382,6 +1417,38 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             ["message"] = $"uploaded as {cadName}" + (linkedCount > 0 ? $" with {linkedCount} linked design(s)" : "") + bomNote,
         };
     }
+
+    // ---- a drawing of its own
+
+    // A design that only draws others is a drawing item, or the drawing of the part or assembly it
+    // was attached to; EasyPDM knows such items since 27.1.2.
+    async Task<bool> KnowsDrawings() => (await api.Get("/config"))?["drawingItems"]?.GetValue<bool>() == true;
+
+    static bool IsDrawing(JsonNode item) => item["itemType"]?.ToString() == "drawing";
+
+    const string DrawingSuffix = " drawing";
+
+    async Task<List<JsonNode?>> Drawings(string itemId) => ((await api.Get($"/items/{itemId}/attachments"))?.AsArray() ?? [])
+        .Where(a => a?["role"]?.ToString() == "drawing" && (a["fileName"]?.ToString() ?? "").EndsWith(".sc", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    // Components whose design here is the item's current revision.
+    readonly HashSet<string> _currentHere = new(StringComparer.Ordinal);
+
+    // What a drawing item shows is only added to: a link made in the browser stays. What was drawn
+    // in its current revision is checked with it.
+    async Task LinkShown(string itemId, IEnumerable<string> shown)
+    {
+        var known = ((await api.Get($"/items/{itemId}/drawing-links"))?.AsArray() ?? []).ToDictionary(r => r!["id"]!.ToString());
+        foreach (var id in shown)
+            if (!known.TryGetValue(id, out var row))
+                await api.Send(HttpMethod.Post, $"/items/{itemId}/shown-items", new { itemId = id });
+            else if (row!["toCheck"]?.GetValue<bool>() == true && _currentHere.Contains(id))
+                await api.Send(HttpMethod.Post, $"/items/{itemId}/shown-items/{id}/checked", new { revision = row["shownRevision"]!.GetValue<int>() });
+    }
+
+    // The ids of what the item's design links to: its BOM, or what a drawing shows.
+    async Task<List<string>> ChildIds(JsonNode item) => ((await api.Get($"/items/{item["id"]}/{(IsDrawing(item) ? "drawing-links" : "children")}"))?.AsArray() ?? [])
+        .Select(c => (c?["item"] ?? c)?["id"]?.ToString()).OfType<string>().ToList();
 
     // EasyPDM's title block on the design's drawings, filled from the item and saved into
     // `design` (see Drawings.cs). Drawings are an extra: a server without the title block (older
@@ -1576,6 +1643,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         if (existing && (item["isLocked"]?.GetValue<bool>() ?? false))
         {
             Console.WriteLine($"  {record} is {item["status"]}: used as it is");
+            if (link?["revision"]?.ToString() == revision) _currentHere.Add(itemId!);
             await progress.Mark(file, "skipped");
         }
         else
@@ -1591,6 +1659,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             await SetMaterial(itemId!, material);
             await UploadPreviewAndMass(itemId!, copy, baseName, Path.Combine(work, baseName + ".png"));
             await SetBom(itemId!, bom);
+            _currentHere.Add(itemId!);
         }
         LinkStore.Set(file, itemId!);
         await progress.Mark(file, "done");
@@ -1700,6 +1769,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             _kept.Clear();
             var (target, record, revision) = await DownloadItem(itemId, folder, downloaded)
                 ?? throw new CompanionException("the item has no SolidCraft design (.sc) to download");
+            await DownloadItem(itemId, folder, downloaded, drawing: true);
             var openError = await SolidCraftApp.Open(target);
             var parts = downloaded.Count > 1 ? $" with {downloaded.Count - 1} linked design(s)" : "";
             var kept = _kept.Count > 0 ? "; changed here since the last download, kept beside as " + string.Join(", ", _kept) : "";
@@ -1748,23 +1818,29 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         if (!seen.Add(itemId)) return;
         var item = await api.Get($"/items/{itemId}");
         entries.Add((itemId, item?["recordName"]?.ToString() ?? itemId));
-        foreach (var c in (await api.Get($"/items/{itemId}/children"))?.AsArray() ?? [])
-            if ((c?["item"] ?? c)?["id"]?.ToString() is { } childId)
-                await ScanItems(childId, entries, seen);
+        if (item is null) return;
+        foreach (var childId in await ChildIds(item))
+            await ScanItems(childId, entries, seen);
     }
 
     // The item's current .sc into `folder`, then the designs it links to beside it (its BOM
     // children that have one), relinked to those files where the link names an older revision.
     // Everything lands flat in one folder, like the FreeCAD Download macro does.
-    async Task<(string Path, string Record, string Revision)?> DownloadItem(string itemId, string folder, Dictionary<string, string> downloaded)
+    // `drawing`: the drawing sent for a part or an assembly as a design of its own, which shows the item.
+    async Task<(string Path, string Record, string Revision)?> DownloadItem(string itemId, string folder, Dictionary<string, string> downloaded, bool drawing = false)
     {
-        if (downloaded.TryGetValue(itemId, out var already)) return (already, "", "");
+        var key = drawing ? itemId + DrawingSuffix : itemId;
+        if (downloaded.TryGetValue(key, out var already)) return (already, "", "");
         var item = await ItemAsync(itemId!);
+        if (drawing && IsDrawing(item)) return null;  // its own file, fetched already
         var atts = (await api.Get($"/items/{itemId}/attachments"))?.AsArray() ?? [];
         var files = atts.Where(a => (a?["fileName"]?.ToString() ?? "").EndsWith(".sc", StringComparison.OrdinalIgnoreCase)).ToList();
         // The item's CAD file; an ordinary attachment only when it has none (files from before roles).
         var designs = files.Where(a => a?["role"]?.ToString() == "cad").ToList();
         if (designs.Count == 0) designs = files.Where(a => a?["role"] is null).ToList();
+        if (IsDrawing(item)) designs = await Drawings(itemId);
+        if (drawing) designs = (await Drawings(itemId)).Where(a => a!["revisionNumber"]?.GetValue<int?>() == item["revisionNumber"]?.GetValue<int>()).ToList();
+        if (drawing && designs.Count == 0) return null;
         if (designs.Count == 0)
         {
             await progress.Mark(itemId, "skipped");  // no SolidCraft design to fetch
@@ -1779,18 +1855,15 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var keptBefore = _kept.Count;
         await FetchDesign(current["id"]!.ToString(), target);
         // With a copy of somebody's work kept beside it, it is not known which of the two goes on.
-        LastExchanged.Set(itemId, _kept.Count == keptBefore ? KnownFiles.Hash(target) : null);
-        downloaded[itemId] = target;
+        if (!drawing) LastExchanged.Set(itemId, _kept.Count == keptBefore ? KnownFiles.Hash(target) : null);
+        downloaded[key] = target;
         var record = item["recordName"]?.ToString() ?? "";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
 
-        var children = (await api.Get($"/items/{itemId}/children"))?.AsArray() ?? [];
         var byRecord = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var c in children)
+        foreach (var childId in drawing ? [itemId] : await ChildIds(item))
         {
-            var child = c?["item"] ?? c;
-            if (child?["id"]?.ToString() is not { } childId) continue;
-            if (await DownloadItem(childId, folder, downloaded) is { } got && child["recordName"]?.ToString() is { } childRecord)
+            if (await DownloadItem(childId, folder, downloaded) is { } got && (await ItemAsync(childId))["recordName"]?.ToString() is { } childRecord)
                 byRecord[Sanitize(childRecord)] = got.Path;
         }
         if (byRecord.Count > 0)
@@ -1827,7 +1900,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var taken = false;
         if (_tabOpened)
         {
-            await api.Send(HttpMethod.Put, "/cad-requests", new { runId = _runId, ticket, mode, name, component, itemType, material });
+            await api.Send(HttpMethod.Put, "/cad-requests", new { runId = _runId, ticket, mode, name, component, itemType = mode == "download" ? "drawing" : itemType, material });
             for (var i = 0; i < 15 && !taken; i++)
             {
                 await Task.Delay(400);
@@ -1842,7 +1915,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         if (!taken)
         {
             var deepLink = mode == "download"
-                ? $"/?ticket={Uri.EscapeDataString(ticket)}&mode=download&runId={_runId}"
+                ? $"/?ticket={Uri.EscapeDataString(ticket)}&mode=download&itemType=drawing&runId={_runId}"
                 : $"/?ticket={Uri.EscapeDataString(ticket)}&name={Uri.EscapeDataString(name)}&runId={_runId}" + (component ? "&component=1" : "")
                   + (itemType is null ? "" : $"&itemType={itemType}")
                   + (material is null ? "" : $"&material={Uri.EscapeDataString(material)}");
