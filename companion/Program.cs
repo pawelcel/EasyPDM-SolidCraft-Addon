@@ -11,7 +11,7 @@
 //     run already opened (PUT /cad-requests), or a new tab opens through the one-time browser
 //     login bridge, and the program waits for the browser to create or pick the item
 //     (GET /create-tickets/{ticket});
-//   - the design goes up as the item's "cad" attachment named "<record name>.<revision>.sc", the
+//   - the design goes up as the item's "cad" attachment named "<record name>.<revision>.sc" (or without the revision, as the item says), the
 //     STEP as its "step" attachment, a preview as its "image", a light GLB for the browser's 3D
 //     view as its "mesh", and the mass into its properties.
 //
@@ -1227,9 +1227,10 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var record = item["recordName"]?.ToString() ?? $"{item["itemNumber"]}({item["name"]})";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
         var baseName = $"{Sanitize(record)}.{revision}";
+        var cadName = CadName(item, record, baseName);
 
         var drawings = await FillDrawings(itemId!, toUpload);
-        await api.Upload($"/items/{itemId}/attachments", toUpload, baseName + ".sc", new Dictionary<string, string> { ["role"] = "cad" });
+        await api.Upload($"/items/{itemId}/attachments", toUpload, cadName, new Dictionary<string, string> { ["role"] = "cad" });
         if (exportStep && step is not null && File.Exists(step))
             await api.Upload($"/items/{itemId}/attachments", step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
         await UploadDrawingPdf(itemId!, toUpload, drawings, Path.Combine(work, baseName + ".pdf"));
@@ -1252,7 +1253,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             ["itemId"] = itemId,
             ["recordName"] = record,
             ["revision"] = revision,
-            ["message"] = $"uploaded as {baseName}.sc" + (linkedCount > 0 ? $" with {linkedCount} linked design(s)" : "") + bomNote,
+            ["message"] = $"uploaded as {cadName}" + (linkedCount > 0 ? $" with {linkedCount} linked design(s)" : "") + bomNote,
         };
     }
 
@@ -1341,6 +1342,12 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         }
     }
 
+    // The design's own file. Settings -> Numbering in EasyPDM can leave the revision out of it, so that
+    // the links to it survive a new revision; the STEP, the PDF and the rest always carry it. An
+    // EasyPDM before that setting does not send the field.
+    static string CadName(JsonNode item, string record, string baseName) =>
+        (item["revisionInFileName"]?.GetValue<bool>() ?? true ? baseName : Sanitize(record)) + ".sc";
+
     sealed record Linked(string ItemId, string Record, string Revision, string WorkPath);
 
     // The designs `design` links to, each uploaded as its own item (recursively, so a linked
@@ -1424,7 +1431,8 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var record = item["recordName"]?.ToString() ?? $"{item["itemNumber"]}({item["name"]})";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
         var baseName = $"{Sanitize(record)}.{revision}";
-        var copy = Path.Combine(work, baseName + ".sc");
+        var cadName = CadName(item, record, baseName);
+        var copy = Path.Combine(work, cadName);
         File.Copy(toUpload, copy, overwrite: true);
 
         if (existing && (item["isLocked"]?.GetValue<bool>() ?? false))
@@ -1436,7 +1444,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         {
             Console.WriteLine($"  component {record}");
             var drawings = await FillDrawings(itemId!, copy);
-            await api.Upload($"/items/{itemId}/attachments", copy, baseName + ".sc", new Dictionary<string, string> { ["role"] = "cad" });
+            await api.Upload($"/items/{itemId}/attachments", copy, cadName, new Dictionary<string, string> { ["role"] = "cad" });
             var step = Path.Combine(work, baseName + ".step");
             if (exportStep && await cli.ExportStep(copy, step))
                 await api.Upload($"/items/{itemId}/attachments", step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
