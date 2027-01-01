@@ -20,7 +20,7 @@ easypdm-companion status | logout | process | download
   `~/.config/EasyPDM/companion.json` (`%APPDATA%\EasyPDM` on Windows), readable only by you.
 - **In the system tray** (the program without a command, what `autostart` sets up — the per-user
   Run key on Windows, `~/.config/autostart` on Linux): an icon whose menu shows what the
-  companion is doing and how the last request ended, with Download, Folder…, Log in / Log out,
+  companion is doing and how the last request ended, with Download, Candidate, Folder…, Log in / Log out,
   Start with the computer, Show the log and Quit. The output goes to
   `%LOCALAPPDATA%\EasyPDM\companion.log` (`~/.local/state/EasyPDM/companion.log`), started afresh
   each time, and every outcome — uploaded, or why not — appears as a desktop notification. One

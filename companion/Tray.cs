@@ -149,6 +149,8 @@ sealed class Tray : Application
         if (TrayState.Last is { } last) Info((last.Ok ? "✓ " : "✗ ") + Short(last.Message));
         Line();
         Add(T("Download", "Pobierz", "Herunterladen"), () => Request(new JsonObject { ["kind"] = "download" }), signedIn && busy is null);
+        // On: Upload in SolidCraft leaves the item as it is and puts the design beside it, for the project's lead to pick.
+        Add((c.Candidate ? "✓ " : "") + T("Candidate", "Kandydat", "Kandidat"), () => { Commands.Candidate(null); return Task.FromResult<string?>(null); }, busy is null);
         Add(T("Folder…", "Folder…", "Ordner…"), ChooseFolder, busy is null);
         Line();
         if (signedIn) Add(T($"Log out ({c.DisplayName})", $"Wyloguj ({c.DisplayName})", $"Abmelden ({c.DisplayName})"), () => Request(new JsonObject { ["kind"] = "logout" }), busy is null);

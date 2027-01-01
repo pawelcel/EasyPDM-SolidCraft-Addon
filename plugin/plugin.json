@@ -40,6 +40,23 @@
         }
       },
       {
+        "name": "candidate",
+        "effect": "edit",
+        "slots": [
+          {
+            "kind": "menu",
+            "name": "Candidate"
+          }
+        ],
+        "input_schema": {
+          "type": "object",
+          "x-solidcraft-icon": "icons/candidate.svg",
+          "x-solidcraft-preview": false,
+          "x-solidcraft-dialog": false,
+          "properties": {}
+        }
+      },
+      {
         "name": "download",
         "effect": "edit",
         "slots": [

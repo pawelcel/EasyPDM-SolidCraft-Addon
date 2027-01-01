@@ -157,6 +157,7 @@ fn simple_request(kind: &str, extra: Value) -> Result<Value, PluginError> {
     let message = match kind {
         "login" => "EasyPDM opens in the browser: allow the sign-in there.",
         "logout" => "Signing out of EasyPDM.",
+        "candidate" => "The companion says whether Candidate is now on or off.",
         "folder" => "The companion keeps this folder for downloads.",
         "problem" => "EasyPDM opens in the browser: say what is wrong there.",
         _ => "EasyPDM opens in the browser: pick the item to open.",
@@ -186,6 +187,8 @@ impl Guest for Plugin {
             "logout" => simple_request("logout", json!({}))?,
             "problem" => problem()?,
             "download" => simple_request("download", json!({}))?,
+            // A switch: the companion keeps its state, which every upload after it follows.
+            "candidate" => simple_request("candidate", json!({}))?,
             // Only the path travels: the companion, not the plugin, writes the downloads there,
             // so the plugin needs no grant for the folder itself.
             "folder" => {

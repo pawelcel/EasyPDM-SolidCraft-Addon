@@ -9,7 +9,7 @@ SolidCraft plugins are WebAssembly components with **no network access** (SolidC
 RFC reserves it for signed plugins from a future curated index; EasyPDM asked for a path for
 self-hosted servers in tangency-labs/solidcraft#17343). So the integration has two parts:
 
-- **`plugin/`** — the SolidCraft plugin (Rust, `craft:plugin@0.1.0`). Its commands (Upload, Download, Folder, Log in, Log out)
+- **`plugin/`** — the SolidCraft plugin (Rust, `craft:plugin@0.1.0`). Its commands (Upload, Candidate, Download, Folder, Log in, Log out)
   prepare an upload in a folder the user grants at install time (the *outbox*): the design as
   `.sc`, a STEP of it and a `<id>.request.json` with the design properties (part number,
   revision…) and EasyPDM's link to the item, kept under the design metadata key
@@ -33,6 +33,14 @@ self-hosted servers in tangency-labs/solidcraft#17343). So the integration has t
   Documents with the Flatpak, which sees only that folder), with the item link written in and opened in SolidCraft through its
   local control channel; login and logout come from the plugin's menu too, approved in the
   browser.
+
+**Candidates**: the plugin's Candidate command and the tray menu switch one setting of the
+companion (`Candidate` in `companion.json`), because a plugin command cannot show a state of its
+own. While it is on, an upload goes to `/api/items/{id}/candidates` instead of the item, and the
+linked designs are only looked up, never uploaded. The design in the outbox is a copy that does
+not say where it came from, so what a candidate was made from is remembered by item
+(`solidcraft-items.json`: the SHA-256 of the design last sent or downloaded here) and forgotten
+when a download had to keep a changed copy beside the new one.
 
 **Assemblies of linked designs** (`component.insert_design`): the companion uploads each
 linked design first as an item of its own (recursively; a released one is used as it is),

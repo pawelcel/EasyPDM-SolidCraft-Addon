@@ -54,6 +54,7 @@ static class Program
                 case "process": return await Commands.Process(opts, watch: false);
                 case "watch": return await Commands.Process(opts, watch: true);
                 case "download": return await Commands.Download(opts);
+                case "candidate": Console.WriteLine(Commands.Candidate(args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")))); return 0;
                 case "folder": return Commands.Folder(args.Skip(1).FirstOrDefault(a => !a.StartsWith("--")), opts);
                 case "templates": return await Commands.WriteTemplates(opts);
                 default:
@@ -62,6 +63,7 @@ static class Program
                         easypdm-companion login --server http://host:port   approve the sign-in in the browser
                         easypdm-companion login --server URL --password [--user NAME]   sign in with the password instead
                         easypdm-companion logout
+                        easypdm-companion candidate [on|off]        uploads go beside the item's valid design, for the project's lead to pick
                         easypdm-companion status
                         easypdm-companion process [--outbox DIR] [--no-browser]   upload what is waiting, then exit
                         easypdm-companion watch [--outbox DIR]     keep uploading what arrives
@@ -299,6 +301,9 @@ sealed class Config
     // Where Download saves designs, chosen with the plugin's Folder entry (or `folder DIR`);
     // null means Documents/EasyPDM/designs.
     public string? DownloadFolder { get; set; }
+    // Upload sends a candidate beside the item's valid design instead of replacing it: the switch in
+    // the plugin's menu and in the tray's.
+    public bool Candidate { get; set; }
 
     public static string Dir => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EasyPDM")
@@ -342,10 +347,36 @@ static class KnownFiles
     // A file nothing is known about counts as changed: keeping one copy too many costs nothing.
     public static bool ChangedSince(string file) => Load().GetValueOrDefault(Path.GetFullPath(file)) != Hash(file);
 
-    static string Hash(string file)
+    public static string Hash(string file)
     {
         using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f));
+    }
+}
+
+// The SHA-256 of the design EasyPDM and this computer last exchanged for an item: what a candidate
+// sent from here was made from. By item and not by file, because an upload gets a copy in the outbox
+// and never learns where the design itself is saved.
+static class LastExchanged
+{
+    static string FilePath => Path.Combine(Config.Dir, "solidcraft-items.json");
+
+    static Dictionary<string, string> Load()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(FilePath)) ?? new(); }
+        catch { return new(); }
+    }
+
+    public static string? Get(string itemId) => Load().GetValueOrDefault(itemId);
+
+    // null: no longer known, and EasyPDM then says so instead of guessing.
+    public static void Set(string itemId, string? hash)
+    {
+        var all = Load();
+        if (hash is null) all.Remove(itemId); else all[itemId] = hash;
+        Directory.CreateDirectory(Config.Dir);
+        File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(FilePath + ".new", FilePath, overwrite: true);
     }
 }
 
@@ -557,6 +588,18 @@ static class Commands
         }
         foreach (var f in written) Console.WriteLine(f);
         return 0;
+    }
+
+    // on, off, or the other way round when neither is said (the menus' switch).
+    public static string Candidate(string? to)
+    {
+        if (to is not (null or "on" or "off")) throw new CompanionException("say candidate on or candidate off");
+        var c = Config.Load();
+        c.Candidate = to is null ? !c.Candidate : to == "on";
+        c.Save();
+        return c.Candidate
+            ? "Candidate is on: Upload leaves the item as it is and puts the design beside it, for the project's lead to pick"
+            : "Candidate is off: Upload replaces the item's design";
     }
 
     public static int Folder(string? folder, Options o)
@@ -1049,6 +1092,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
                 "login" => await Login(request),
                 "logout" => await Logout(),
                 "problem" => await ReportProblem(outbox, request),
+                "candidate" => new JsonObject { ["ok"] = true, ["message"] = Commands.Candidate(null) },
                 "folder" => new JsonObject { ["ok"] = true, ["message"] = Downloads.Choose(request["folder"]?.ToString() ?? "", cli) },
                 _ => throw new CompanionException($"unknown request kind {kind}"),
             };
@@ -1094,9 +1138,16 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var work = Path.Combine(outbox, "work", request["id"]?.ToString() ?? Guid.NewGuid().ToString("N"));
         cli.ScriptDir = work;
         _inspected.Clear();
+        _candidate = null;
+        var asCandidate = Config.Load().Candidate;
         progress = new Progress(api);
         try
         {
+            if (asCandidate)
+            {
+                await progress.Start("upload", [(design, DesignName(request))], []);
+                return await SendCandidate(outbox, request, design, work);
+            }
             // The whole tree first, as the macros report it: a list that grew while files were
             // going would turn "3 of 3" into "3 of 9" halfway through.
             var entries = new List<(string, string)>();
@@ -1116,6 +1167,80 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             try { if (Directory.Exists(work)) Directory.Delete(work, recursive: true); } catch { /* a leftover work folder is harmless */ }
         }
     }
+
+    // The candidate being sent, or null for an ordinary upload: its id, and the properties that go with it.
+    sealed class Sending(string id)
+    {
+        public string Id => id;
+        public Dictionary<string, string> Values { get; } = new();
+    }
+    Sending? _candidate;
+    bool _forCandidate;     // the linked designs are only looked up, not uploaded
+
+    string FilesOf(string itemId) => _candidate is null ? $"/items/{itemId}/attachments" : $"/candidates/{_candidate.Id}/files";
+
+    // A candidate: this person's version of the design, beside the item's valid one until the project's
+    // lead picks it. Nothing on the item changes, so it goes also while somebody else holds the item or
+    // the item is released. Only the design itself goes: its linked designs are items of their own, and
+    // each can have candidates of its own.
+    async Task<JsonObject> SendCandidate(string outbox, JsonNode request, string design, string work)
+    {
+        var itemId = request["easypdm"]?["itemId"]?.ToString() ?? LinkedItem(outbox, request["easypdm"]?["designId"]?.ToString())
+            ?? throw NotInEasyPdm("this design");
+        var item = await ItemAsync(itemId);
+        string toUpload;
+        Dictionary<string, decimal> bom;
+        int linkedCount;
+        _forCandidate = true;
+        try { (toUpload, bom, linkedCount) = await PrepareAssembly(design, work, new HashSet<string>(StringComparer.Ordinal), outbox); }
+        finally { _forCandidate = false; }
+        await StopIfCancelled();
+        await progress.Mark(design, "active");
+
+        var (status, started) = await api.PostRaw($"/items/{itemId}/candidates", new { });
+        if (status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+            throw new CompanionException("this EasyPDM server does not know candidates yet; switch Candidate off to upload");
+        // Anything else that is not a yes: asked again so that the server's own words reach the person.
+        if (status != HttpStatusCode.Created) started = await api.Send(HttpMethod.Post, $"/items/{itemId}/candidates", new { });
+        _candidate = new Sending(started!["id"]!.ToString());
+
+        var record = item["recordName"]?.ToString() ?? $"{item["itemNumber"]}({item["name"]})";
+        var revision = item["revisionLabel"]?.ToString() ?? "A";
+        var baseName = $"{Sanitize(record)}.{revision}";
+        var drawings = await FillDrawings(itemId, toUpload);
+        await api.Upload(FilesOf(itemId), toUpload, CadName(item, record, baseName), new Dictionary<string, string> { ["role"] = "cad" });
+        var sent = KnownFiles.Hash(toUpload);
+        if (request["step"]?.ToString() is { Length: > 0 } s && Path.Combine(outbox, s) is var step && File.Exists(step))
+            await api.Upload(FilesOf(itemId), step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
+        await UploadDrawingPdf(itemId, toUpload, drawings, Path.Combine(work, baseName + ".pdf"));
+        await UploadPreviewAndMass(itemId, toUpload, baseName, Path.Combine(outbox, Path.GetFileNameWithoutExtension(design) + ".png"));
+        await StopIfCancelled();
+        await api.Send(HttpMethod.Post, $"/candidates/{_candidate.Id}/submit", new
+        {
+            bom = linkedCount > 0 ? bom.Select(b => new { itemId = b.Key, quantity = b.Value }) : null,
+            mass = _candidate.Values.GetValueOrDefault("mass"),
+            material = await MaterialOf(design, request["properties"], assembly: item["itemType"]?.ToString() != "part"),
+            comment = request["comment"]?.ToString(),
+            baseHash = LastExchanged.Get(itemId),
+        });
+        // The next candidate from here is made from what has just gone.
+        LastExchanged.Set(itemId, sent);
+        await progress.Mark(design, "done");
+        return new JsonObject
+        {
+            ["ok"] = true, ["itemId"] = itemId, ["recordName"] = record, ["revision"] = revision, ["candidate"] = true,
+            ["message"] = $"sent as a candidate for {baseName}; the item itself has not changed",
+        };
+    }
+
+    static CompanionException NotInEasyPdm(string what) =>
+        new($"{what} is not in EasyPDM yet and a candidate needs an item that is there: switch Candidate off and upload it first");
+
+    // The item the link file of an earlier upload names, while the design does not carry it yet.
+    static string? LinkedItem(string outbox, string? designId) =>
+        designId is { Length: > 0 } && !designId.Contains('/') && !designId.Contains('\\')
+            && Path.Combine(outbox, designId + ".link.json") is var file && File.Exists(file)
+            ? JsonNode.Parse(File.ReadAllText(file))?["itemId"]?.ToString() : null;
 
     // The web app's transfer panel (PUT/PATCH /api/progress), as the FreeCAD and SolidWorks
     // uploads and downloads fill it; for this run only.
@@ -1230,9 +1355,10 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var cadName = CadName(item, record, baseName);
 
         var drawings = await FillDrawings(itemId!, toUpload);
-        await api.Upload($"/items/{itemId}/attachments", toUpload, cadName, new Dictionary<string, string> { ["role"] = "cad" });
+        await api.Upload(FilesOf(itemId!), toUpload, cadName, new Dictionary<string, string> { ["role"] = "cad" });
+        LastExchanged.Set(itemId!, KnownFiles.Hash(toUpload));
         if (exportStep && step is not null && File.Exists(step))
-            await api.Upload($"/items/{itemId}/attachments", step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
+            await api.Upload(FilesOf(itemId!), step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
         await UploadDrawingPdf(itemId!, toUpload, drawings, Path.Combine(work, baseName + ".pdf"));
         await SetMaterial(itemId!, material);
         await UploadPreviewAndMass(itemId!, toUpload, baseName, Path.Combine(outbox, Path.GetFileNameWithoutExtension(design) + ".png"));
@@ -1308,16 +1434,17 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         }
         var fields = new Dictionary<string, string> { ["role"] = "pdf" };
         if (first.FirstFormat is { } format) fields["sheetLayout"] = "easypdm-" + format;
-        await api.Upload($"/items/{itemId}/attachments", pdf, Path.GetFileName(pdf), fields);
+        await api.Upload(FilesOf(itemId!), pdf, Path.GetFileName(pdf), fields);
     }
 
     async Task UploadPreviewAndMass(string itemId, string design, string baseName, string png)
     {
         if (await cli.Snapshot(design, png))
-            await api.Upload($"/items/{itemId}/attachments", png, baseName + ".png", new Dictionary<string, string> { ["role"] = "image" });
+            await api.Upload(FilesOf(itemId!), png, baseName + ".png", new Dictionary<string, string> { ["role"] = "image" });
         await UploadMesh(itemId, design, baseName, Path.ChangeExtension(png, ".glb"));
         if (await cli.MassKg(design) is double kg)
         {
+            if (_candidate is not null) { _candidate.Values["mass"] = MassText(kg); return; }
             try { await api.Send(HttpMethod.Patch, $"/items/{itemId}/properties", new Dictionary<string, string> { ["mass"] = MassText(kg) }); }
             catch (CompanionException e) { Console.Error.WriteLine($"mass not saved: {e.Message}"); }
         }
@@ -1333,7 +1460,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         if (_meshRefused || !await cli.ExportGlb(design, glb)) return;
         try
         {
-            await api.Upload($"/items/{itemId}/attachments", glb, baseName + ".glb", new Dictionary<string, string> { ["role"] = "mesh" });
+            await api.Upload(FilesOf(itemId!), glb, baseName + ".glb", new Dictionary<string, string> { ["role"] = "mesh" });
         }
         catch (CompanionException e)
         {
@@ -1411,6 +1538,17 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             itemId = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(outbox, did + ".link.json")))?["itemId"]?.ToString();
         itemId ??= LinkStore.Get(file);
 
+        if (_forCandidate)
+        {
+            if (itemId is null) throw NotInEasyPdm(Path.GetFileName(file));
+            var known = await ItemAsync(itemId);
+            var knownRecord = known["recordName"]?.ToString() ?? $"{known["itemNumber"]}({known["name"]})";
+            var knownRevision = known["revisionLabel"]?.ToString() ?? "A";
+            var named = Path.Combine(work, CadName(known, knownRecord, $"{Sanitize(knownRecord)}.{knownRevision}"));
+            File.Copy(file, named, overwrite: true);
+            return new Linked(itemId, knownRecord, knownRevision, named);
+        }
+
         var (toUpload, bom, _) = await PrepareAssembly(file, work, chain, outbox);
         await StopIfCancelled();
         await progress.Mark(file, "active");
@@ -1444,10 +1582,11 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         {
             Console.WriteLine($"  component {record}");
             var drawings = await FillDrawings(itemId!, copy);
-            await api.Upload($"/items/{itemId}/attachments", copy, cadName, new Dictionary<string, string> { ["role"] = "cad" });
+            await api.Upload(FilesOf(itemId!), copy, cadName, new Dictionary<string, string> { ["role"] = "cad" });
+            LastExchanged.Set(itemId!, KnownFiles.Hash(copy));
             var step = Path.Combine(work, baseName + ".step");
             if (exportStep && await cli.ExportStep(copy, step))
-                await api.Upload($"/items/{itemId}/attachments", step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
+                await api.Upload(FilesOf(itemId!), step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
             await UploadDrawingPdf(itemId!, copy, drawings, Path.Combine(work, baseName + ".pdf"));
             await SetMaterial(itemId!, material);
             await UploadPreviewAndMass(itemId!, copy, baseName, Path.Combine(work, baseName + ".png"));
@@ -1637,7 +1776,10 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         // Oldest first, so the last one is the current file, as the server sees it.
         var current = designs.LastOrDefault(a => a?["revisionNumber"]?.GetValue<int?>() == rev) ?? designs.Last();
         var target = Path.Combine(folder, Path.GetFileName(current!["fileName"]!.ToString()));
+        var keptBefore = _kept.Count;
         await FetchDesign(current["id"]!.ToString(), target);
+        // With a copy of somebody's work kept beside it, it is not known which of the two goes on.
+        LastExchanged.Set(itemId, _kept.Count == keptBefore ? KnownFiles.Hash(target) : null);
         downloaded[itemId] = target;
         var record = item["recordName"]?.ToString() ?? "";
         var revision = item["revisionLabel"]?.ToString() ?? "A";
