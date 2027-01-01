@@ -1353,7 +1353,9 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             // A design that links others is an assembly: say so, as the macros do, so the form
             // proposes the right kind instead of Part. One that only draws another design is a
             // drawing; of several designs it could as well be their assembly, so the form offers both.
-            var ticket = await ChooseInBrowser(name, itemType: onlyDrawing ? bom.Count == 1 ? "drawing" : "assembly,drawing" : linkedCount > 0 ? "assembly" : "part", material: material);
+            var ticket = await ChooseInBrowser(name, itemType: onlyDrawing ? bom.Count == 1 ? "drawing" : "assembly,drawing" : linkedCount > 0 ? "assembly" : "part", material: material,
+                // The first design it draws: picked beforehand when the drawing is attached.
+                suggested: onlyDrawing ? (await ItemAsync(bom.Keys.First()))["itemNumber"]?.GetValue<int>() : null);
             asDrawing = onlyDrawing && bom.Count == 1;
             itemId = ticket["itemId"]!.ToString();
             existing = ticket["existing"]?.GetValue<bool>() ?? false;
@@ -1894,13 +1896,13 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     // The same two-step dance as the macros' submit_via_browser: offer the form to a tab this run
     // already opened, otherwise open one through the one-time login bridge, then wait for the
     // browser to create the item or attach the upload to an existing one.
-    async Task<JsonNode> ChooseInBrowser(string name, string mode = "create", bool component = false, string? itemType = null, string? material = null)
+    async Task<JsonNode> ChooseInBrowser(string name, string mode = "create", bool component = false, string? itemType = null, string? material = null, int? suggested = null)
     {
         var ticket = Guid.NewGuid().ToString();
         var taken = false;
         if (_tabOpened)
         {
-            await api.Send(HttpMethod.Put, "/cad-requests", new { runId = _runId, ticket, mode, name, component, itemType = mode == "download" ? "drawing" : itemType, material });
+            await api.Send(HttpMethod.Put, "/cad-requests", new { runId = _runId, ticket, mode, name, component, itemType = mode == "download" ? "drawing" : itemType, material, suggestedItemNumber = suggested });
             for (var i = 0; i < 15 && !taken; i++)
             {
                 await Task.Delay(400);
@@ -1918,6 +1920,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
                 ? $"/?ticket={Uri.EscapeDataString(ticket)}&mode=download&itemType=drawing&runId={_runId}"
                 : $"/?ticket={Uri.EscapeDataString(ticket)}&name={Uri.EscapeDataString(name)}&runId={_runId}" + (component ? "&component=1" : "")
                   + (itemType is null ? "" : $"&itemType={itemType}")
+                  + (suggested is null ? "" : $"&suggestedItemNumber={suggested}")
                   + (material is null ? "" : $"&material={Uri.EscapeDataString(material)}");
             var login = await api.Send(HttpMethod.Post, "/auth/browser-bridge-ticket", new { });
             var url = $"{api.Base}/auth/browser-login?ticket={Uri.EscapeDataString(login!["ticket"]!.ToString())}&redirect={Uri.EscapeDataString(deepLink)}";

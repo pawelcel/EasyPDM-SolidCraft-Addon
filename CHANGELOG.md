@@ -4,6 +4,12 @@ All notable changes to EasyPDM for SolidCraft are documented in this file. Versi
 released with EasyPDM itself; see the
 [EasyPDM changelog](https://github.com/pawelcel/EasyPDM/blob/main/CHANGELOG.md#090) for it.
 
+## [Unreleased]
+
+### Changed
+
+- **The part a drawing shows is picked beforehand.** When a drawing is attached to an item, the item of the first model it shows is already chosen in the browser, and another one can be picked instead.
+
 ## [27.1.2]
 
 **In short:** send your own version of an item as a candidate, for the project's lead to pick from, keep one file name through all revisions, and upload drawings as items with a number of their own.
