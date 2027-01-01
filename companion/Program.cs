@@ -380,6 +380,41 @@ static class LastExchanged
     }
 }
 
+// Which version of its item's design a design here holds the work of. A download writes the SHA-256 of
+// what it fetched into the design ("base" in its EasyPDM link); what is uploaded from that design later
+// is recorded here, as an upload cannot write into the open design. Kept per design and not per item:
+// the copy open in SolidCraft can be older than the one downloaded since.
+static class DesignVersions
+{
+    static string FilePath => Path.Combine(Config.Dir, "solidcraft-versions.json");
+
+    static Dictionary<string, string[]> Load()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(FilePath)) ?? new(); }
+        catch { return new(); }
+    }
+
+    // `link`: the design's EasyPDM link; `file`: a linked design that has none yet.
+    public static string? Key(JsonNode? link, string? file = null) =>
+        link?["designId"]?.ToString() is { Length: > 0 } id ? $"{id}|{link["base"]}" : file is null ? null : Path.GetFullPath(file);
+
+    // Without a record the base counts only while nothing was uploaded from the design (the plugin counts
+    // in "seq"): after an upload from another computer it says nothing about the design any more.
+    public static string[] Get(string? key, JsonNode? link) =>
+        key is null ? [] : Load().GetValueOrDefault(key)
+            ?? (link?["base"]?.ToString() is { Length: > 0 } b && (link["seq"]?.GetValue<long>() ?? 0) <= 1 ? [b] : []);
+
+    public static void Set(string? key, params string[] hashes)
+    {
+        if (key is null || hashes.Length == 0) return;
+        var all = Load();
+        all[key] = hashes;
+        Directory.CreateDirectory(Config.Dir);
+        File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(FilePath + ".new", FilePath, overwrite: true);
+    }
+}
+
 sealed class Api
 {
     public const string SessionCookie = "pdm_session";
@@ -1109,6 +1144,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
                 "login" => await Login(request),
                 "logout" => await Logout(),
                 "problem" => await ReportProblem(outbox, request),
+                "lock" => await ToggleLock(outbox, request),
                 "candidate" => new JsonObject { ["ok"] = true, ["message"] = Commands.Candidate(null) },
                 "folder" => new JsonObject { ["ok"] = true, ["message"] = Downloads.Choose(request["folder"]?.ToString() ?? "", cli) },
                 _ => throw new CompanionException($"unknown request kind {kind}"),
@@ -1149,6 +1185,9 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
 
     async Task<JsonObject> Upload(string outbox, JsonNode request)
     {
+        // Before anything can fail: the next try of the same design no longer looks like its first upload.
+        var link = request["easypdm"];
+        DesignVersions.Set(DesignVersions.Key(link), DesignVersions.Get(DesignVersions.Key(link), link));
         api = apiFactory();
         var design = Path.Combine(outbox, request["design"]?.ToString() ?? throw new CompanionException("the request names no design"));
         if (!File.Exists(design)) throw new CompanionException($"{design} is missing");
@@ -1156,6 +1195,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         cli.ScriptDir = work;
         _inspected.Clear();
         _currentHere.Clear();
+        _leftOut.Clear();
         _candidate = null;
         var asCandidate = Config.Load().Candidate;
         progress = new Progress(api);
@@ -1172,6 +1212,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             var edges = new List<(string, string)>();
             await ScanTree(design, DesignName(request), entries, edges, new HashSet<string>(StringComparer.Ordinal));
             await progress.Start("upload", entries, edges);
+            await RefuseOutdated(outbox, request, design, entries.Select(e => e.Item1));
             return await UploadTop(outbox, request, design, work);
         }
         catch (Exception e) when (e is not CancelledInBrowser)
@@ -1243,11 +1284,14 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         });
         // The next candidate from here is made from what has just gone.
         LastExchanged.Set(itemId, sent);
+        // Until somebody picks it, the item's design is still the one the candidate was made from.
+        var key = DesignVersions.Key(request["easypdm"]);
+        DesignVersions.Set(key, [sent, .. DesignVersions.Get(key, request["easypdm"]).TakeLast(1)]);
         await progress.Mark(design, "done");
         return new JsonObject
         {
             ["ok"] = true, ["itemId"] = itemId, ["recordName"] = record, ["revision"] = revision, ["candidate"] = true,
-            ["message"] = $"sent as a candidate for {baseName}; the item itself has not changed",
+            ["message"] = $"sent as a candidate for {baseName}; the item itself has not changed" + LeftOut(),
         };
     }
 
@@ -1385,7 +1429,11 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
 
         var drawings = await FillDrawings(itemId!, toUpload);
         await api.Upload(FilesOf(itemId!), toUpload, cadName, new Dictionary<string, string> { ["role"] = asDrawing ? "drawing" : "cad" });
-        if (!asDrawing || IsDrawing(item)) LastExchanged.Set(itemId!, KnownFiles.Hash(toUpload));
+        if (!asDrawing || IsDrawing(item))
+        {
+            LastExchanged.Set(itemId!, KnownFiles.Hash(toUpload));
+            DesignVersions.Set(DesignVersions.Key(request["easypdm"]), KnownFiles.Hash(toUpload));
+        }
         if (!asDrawing && exportStep && step is not null && File.Exists(step))
             await api.Upload(FilesOf(itemId!), step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
         await UploadDrawingPdf(itemId!, toUpload, drawings, Path.Combine(work, baseName + ".pdf"));
@@ -1416,7 +1464,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             ["itemId"] = itemId,
             ["recordName"] = record,
             ["revision"] = revision,
-            ["message"] = $"uploaded as {cadName}" + (linkedCount > 0 ? $" with {linkedCount} linked design(s)" : "") + bomNote,
+            ["message"] = $"uploaded as {cadName}" + (linkedCount > 0 ? $" with {linkedCount} linked design(s)" : "") + bomNote + LeftOut(),
         };
     }
 
@@ -1558,7 +1606,10 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var bom = new Dictionary<string, decimal>();
         var found = links.Where(l => l?["found"]?.GetValue<bool?>() == true && l?["file"] is not null).ToList();
         foreach (var l in links.Except(found))
+        {
             Console.Error.WriteLine($"  linked design {l?["path"]} not found ({l?["state"] ?? "missing"}); left out");
+            _leftOut.Add(Path.GetFileName((l?["path"]?.ToString() ?? "?").Replace('\\', '/')));
+        }
         if (found.Count == 0) return (design, bom, 0);
 
         Directory.CreateDirectory(work);
@@ -1592,6 +1643,48 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         return (copy, bom, byFile.Count);
     }
 
+    // Linked designs not found in this upload, said in its message: the item's BOM lacks them.
+    readonly SortedSet<string> _leftOut = new(StringComparer.Ordinal);
+    string LeftOut() => _leftOut.Count == 0 ? "" : $"; linked designs not found and left out: {string.Join(", ", _leftOut)}";
+
+    static string? ComponentItem(string file, JsonNode? link, string outbox) =>
+        link?["itemId"]?.ToString() ?? LinkedItem(outbox, link?["designId"]?.ToString()) ?? LinkStore.Get(file);
+
+    // Somebody has uploaded a newer design since this computer last exchanged this one: sending it would
+    // put the older work over the newer. An assembly sends its linked designs too, so all of them are
+    // asked about before anything goes. Only what the server recognises as an earlier version is refused;
+    // a design it does not know (brought from another computer) goes as before.
+    async Task RefuseOutdated(string outbox, JsonNode request, string design, IEnumerable<string> files)
+    {
+        var asked = new List<(string Name, string ItemId, string Hash)>();
+        foreach (var file in files)
+        {
+            var top = file == design;
+            var link = top ? request["easypdm"] : (await Inspected(file)).Metadata?["metadata"]?["io.github.pawelcel.easypdm"];
+            var itemId = top ? link?["itemId"]?.ToString() ?? LinkedItem(outbox, link?["designId"]?.ToString()) : ComponentItem(file, link, outbox);
+            if (!Guid.TryParse(itemId, out _)) continue;
+            asked.AddRange(DesignVersions.Get(DesignVersions.Key(link, top ? null : file), link)
+                .Select(hash => (top ? link?["recordName"]?.ToString() ?? DesignName(request) : Path.GetFileName(file), itemId!, hash)));
+        }
+        var old = new List<string>();
+        foreach (var part in asked.Chunk(1000))
+        {
+            var (status, reply) = await api.PostRaw("/items/cad-versions", new { components = part.Select(a => new { itemId = a.ItemId, fileHash = a.Hash }) });
+            if (status != HttpStatusCode.OK || reply is not JsonArray rows || rows.Count != part.Length) return;   // a server that cannot tell
+            foreach (var one in part.Zip(rows).GroupBy(x => (x.First.Name, x.First.ItemId)))
+            {
+                if (one.Any(x => x.Second?["local"]?.ToString() == "current")) continue;
+                if (one.FirstOrDefault(x => x.Second?["local"]?.ToString() == "older").Second is not { } row) continue;
+                var current = row["current"];
+                var when = DateTime.TryParse(current?["uploadedAt"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at)
+                    ? at.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "?";
+                old.Add($"{one.Key.Name} ({current?["uploadedBy"] ?? "?"}, {when}, revision {current?["revisionLabel"] ?? "?"})");
+            }
+        }
+        if (old.Count > 0)
+            throw new CompanionException($"nothing was sent: EasyPDM has a newer version than this design of {string.Join(", ", old)}. Download it first; a changed file is kept beside it. With Candidate on, yours goes beside the newer one");
+    }
+
     // One linked design: its item from its own EasyPDM link (a downloaded design carries one),
     // from the link file of an earlier upload of it on its own, from this computer's record of
     // components uploaded before, or else chosen in the browser as a component. A released item
@@ -1601,11 +1694,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var (_, _, metadata) = await Inspected(file);
         var link = metadata?["metadata"]?["io.github.pawelcel.easypdm"];
         var props = metadata?["properties"];
-        var itemId = link?["itemId"]?.ToString();
-        if (itemId is null && link?["designId"]?.ToString() is { } did && !did.Contains('/') && !did.Contains('\\')
-            && File.Exists(Path.Combine(outbox, did + ".link.json")))
-            itemId = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(outbox, did + ".link.json")))?["itemId"]?.ToString();
-        itemId ??= LinkStore.Get(file);
+        var itemId = ComponentItem(file, link, outbox);
 
         if (_forCandidate)
         {
@@ -1654,6 +1743,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             var drawings = await FillDrawings(itemId!, copy);
             await api.Upload(FilesOf(itemId!), copy, cadName, new Dictionary<string, string> { ["role"] = "cad" });
             LastExchanged.Set(itemId!, KnownFiles.Hash(copy));
+            DesignVersions.Set(DesignVersions.Key(link, file), KnownFiles.Hash(copy));
             var step = Path.Combine(work, baseName + ".step");
             if (exportStep && await cli.ExportStep(copy, step))
                 await api.Upload(FilesOf(itemId!), step, baseName + ".step", new Dictionary<string, string> { ["role"] = "step" });
@@ -1719,16 +1809,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
     // the release after 26.12.17) shows just the item.
     async Task<JsonObject> ReportProblem(string outbox, JsonNode request)
     {
-        api = apiFactory();
-        var link = request["easypdm"];
-        var itemId = link?["itemId"]?.ToString();
-        // Uploaded once and not since: the design knows only its own id, the upload left the item
-        // beside it.
-        if (itemId is null && link?["designId"]?.ToString() is { Length: > 0 } did && !did.Contains('/') && !did.Contains('\\')
-            && Path.Combine(outbox, did + ".link.json") is var file && File.Exists(file))
-            itemId = JsonNode.Parse(await File.ReadAllTextAsync(file))?["itemId"]?.ToString();
-        if (itemId is null) throw new CompanionException("this design is not in EasyPDM yet: upload it first");
-        var item = await ItemAsync(itemId);
+        var (itemId, item) = await RequestItem(outbox, request);
         var login = await api.Send(HttpMethod.Post, "/auth/browser-bridge-ticket", new { });
         var redirect = Uri.EscapeDataString($"/?item={Uri.EscapeDataString(itemId)}&report=1");
         var url = $"{api.Base}/auth/browser-login?ticket={Uri.EscapeDataString(login!["ticket"]!.ToString())}&redirect={redirect}";
@@ -1739,6 +1820,33 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
             ["ok"] = true, ["itemId"] = itemId,
             ["message"] = $"{item["recordName"]?.ToString() ?? "the item"} is open in the browser: say what is wrong there",
         };
+    }
+
+    // The item of the design a request was made from. Uploaded once and not since, the design knows only
+    // its own id, and the upload left the item beside it.
+    async Task<(string Id, JsonNode Item)> RequestItem(string outbox, JsonNode request)
+    {
+        api = apiFactory();
+        var link = request["easypdm"];
+        var itemId = link?["itemId"]?.ToString() ?? LinkedItem(outbox, link?["designId"]?.ToString())
+            ?? throw new CompanionException("this design is not in EasyPDM yet: upload it first");
+        return (itemId, await ItemAsync(itemId));
+    }
+
+    // One command both ways, as in the FreeCAD and SolidWorks add-ons: it locks a free item for this
+    // person and releases their own lock. Somebody else's lock is left alone, also for an administrator,
+    // who can take it over in the browser.
+    async Task<JsonObject> ToggleLock(string outbox, JsonNode request)
+    {
+        var (itemId, item) = await RequestItem(outbox, request);
+        var name = item["recordName"]?.ToString() ?? "the item";
+        if (item["status"]?.ToString() is "wydany" or "anulowana")
+            throw new CompanionException($"{name} is released or cancelled and cannot be locked");
+        var locked = item["ownerLocked"]?.GetValue<bool>() ?? false;
+        if (locked && item["ownerId"]?.ToString() != (await api.Get("/auth/me"))?["id"]?.ToString())
+            throw new CompanionException($"{name} is locked by {item["ownerDisplayName"]?.ToString() ?? "somebody else"}");
+        await api.Send(HttpMethod.Post, $"/items/{itemId}/{(locked ? "release" : "lock")}", new { });
+        return new JsonObject { ["ok"] = true, ["itemId"] = itemId, ["locked"] = !locked, ["message"] = locked ? $"lock released: {name}" : $"locked for you: {name}" };
     }
 
     static async Task<JsonObject> Logout()
@@ -1856,6 +1964,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         var target = Path.Combine(folder, Path.GetFileName(current!["fileName"]!.ToString()));
         var keptBefore = _kept.Count;
         await FetchDesign(current["id"]!.ToString(), target);
+        var fetched = KnownFiles.Hash(target);
         // With a copy of somebody's work kept beside it, it is not known which of the two goes on.
         if (!drawing) LastExchanged.Set(itemId, _kept.Count == keptBefore ? KnownFiles.Hash(target) : null);
         downloaded[key] = target;
@@ -1883,7 +1992,7 @@ sealed class Uploader(Func<Api> apiFactory, SolidCraftCli cli, bool openBrowser)
         }
         await cli.SetLink(target, new JsonObject
         {
-            ["designId"] = "i" + itemId, ["itemId"] = itemId, ["recordName"] = record, ["revision"] = revision,
+            ["designId"] = "i" + itemId, ["itemId"] = itemId, ["recordName"] = record, ["revision"] = revision, ["base"] = fetched,
         });
         // As the other add-ons refresh their sheets on download: an approval given since the
         // upload reaches the drawing the next time it is opened.

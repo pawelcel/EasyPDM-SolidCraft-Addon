@@ -6,9 +6,18 @@ released with EasyPDM itself; see the
 
 ## [Unreleased]
 
+### Added
+
+- **Lock.** The plugin's new Lock command locks the open design's item for you, and releases the lock when it is yours. Somebody else's lock is named and left alone. Install the plugin again to get the command.
+
 ### Changed
 
+- **Linked designs that were not found are named in the upload's message.** They are left out of the BOM, which until now only the log said.
 - **The part a drawing shows is picked beforehand.** When a drawing is attached to an item, the item of the first model it shows is already chosen in the browser, and another one can be picked instead.
+
+### Fixed
+
+- **An older file no longer replaces a newer one.** Upload stops before anything is sent when somebody has uploaded a newer version of the design, or of a linked design it would send, since this computer last downloaded or uploaded it. The message names the file, who uploaded the newer one and when. Designs downloaded before this version are recognised after their next download or upload; a file brought from another computer may not be recognised.
 
 ## [27.1.2]
 

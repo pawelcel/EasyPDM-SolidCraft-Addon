@@ -42,6 +42,14 @@ not say where it came from, so what a candidate was made from is remembered by i
 (`solidcraft-items.json`: the SHA-256 of the design last sent or downloaded here) and forgotten
 when a download had to keep a changed copy beside the new one.
 
+**Older files**: before anything is sent, `/api/items/cad-versions` is asked whether the design, or a
+linked design, was made from a version somebody has replaced since; if so, the upload is refused. This
+goes by design and not by item, because the copy open in SolidCraft can be older than the last
+download: a download writes the SHA-256 of what it fetched into the design's link (`base`), and what
+is uploaded from that design later is recorded in `solidcraft-versions.json` under its `designId` and
+`base`. A design without a record whose `seq` shows earlier uploads came from another computer and is
+let through, since nothing is known about it here.
+
 **Assemblies of linked designs** (`component.insert_design`): the companion uploads each
 linked design first as an item of its own (recursively; a released one is used as it is),
 relinks a copy of the assembly to the components' copies named `<record name>.<revision>.sc`

@@ -116,6 +116,7 @@ sealed class Tray : Application
         "download" => T("Downloading…", "Pobieranie…", "Herunterladen…"),
         "login" => T("Logging in…", "Logowanie…", "Anmelden…"),
         "logout" => T("Logging out…", "Wylogowywanie…", "Abmelden…"),
+        "lock" => T("Locking…", "Blokowanie…", "Sperren…"),
         "problem" => T("Reporting a problem…", "Zgłaszanie problemu…", "Problem melden…"),
         _ => kind + "…",
     };

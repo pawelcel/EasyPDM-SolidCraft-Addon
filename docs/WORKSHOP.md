@@ -45,6 +45,7 @@ Step by step, with screenshots: [Installation](https://github.com/pawelcel/EasyP
 - **Download** — pick an item in the browser; it is saved with its linked designs and opens in
   SolidCraft.
 - **Folder** — chooses once where downloads are saved (with the Flatpak, a folder inside Documents).
+- **Lock** — locks the open design's item for you, or releases your lock.
 - **Report a problem** — opens the design's item in the browser with EasyPDM's report form on it: say what
   is wrong, add a photo (EasyPDM 26.12.18 or later).
 - **Log in / Log out** — signs the companion in or out, approved in the browser.

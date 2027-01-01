@@ -42,6 +42,7 @@ Step by step: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addo
 | **Download** | Picks an item in the browser, saves it with its linked designs and opens it in SolidCraft |
 | **Candidate** | While it is on, Upload leaves the item as it is and puts your design beside it; the project's lead picks the one that becomes valid (needs EasyPDM 27.1.2) |
 | **Folder** | Chooses once where downloads are saved |
+| **Lock** | Locks the open design's item for you, or releases your lock |
 | **Report a problem** | Opens the design's item in the browser with EasyPDM's report form on it (EasyPDM 26.12.18) |
 | **Log in / Log out** | Approved in the browser |
 | **Drawings** | A3, A2 and A1 templates with EasyPDM's title block, filled in on every upload and download; the first drawing goes up as the item's PDF — [Drawings](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Drawings) |
