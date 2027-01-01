@@ -40,7 +40,7 @@ Step by step: [Installation](https://github.com/pawelcel/EasyPDM-SolidCraft-Addo
 |---|---|
 | **Upload** | Sends the open design, with the designs it links, to EasyPDM; a new design gets its number in the browser, later uploads go straight to its item — [Upload and Download](https://github.com/pawelcel/EasyPDM-SolidCraft-Addon/wiki/Upload-and-Download) |
 | **Download** | Picks an item in the browser, saves it with its linked designs and opens it in SolidCraft |
-| **Candidate** | While it is on, Upload leaves the item as it is and puts your design beside it; the project's lead picks the one that becomes valid (needs the EasyPDM release after 27.1.1) |
+| **Candidate** | While it is on, Upload leaves the item as it is and puts your design beside it; the project's lead picks the one that becomes valid (needs EasyPDM 27.1.2) |
 | **Folder** | Chooses once where downloads are saved |
 | **Report a problem** | Opens the design's item in the browser with EasyPDM's report form on it (EasyPDM 26.12.18) |
 | **Log in / Log out** | Approved in the browser |
