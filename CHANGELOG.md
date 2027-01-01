@@ -4,7 +4,11 @@ All notable changes to EasyPDM for SolidCraft are documented in this file. Versi
 released with EasyPDM itself; see the
 [EasyPDM changelog](https://github.com/pawelcel/EasyPDM/blob/main/CHANGELOG.md#090) for it.
 
-## [Unreleased]
+## [27.1.3]
+
+**In short:** an older design no longer replaces a newer one in EasyPDM, and the new Lock command locks the open design's item.
+
+Replace the companion, and install the plugin again to get its Lock command. The server needs no update.
 
 ### Added
 
